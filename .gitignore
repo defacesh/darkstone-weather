@@ -39,3 +39,16 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# signing / local build
+*.keystore
+*.apk
+*.aab
+local.properties
+/build
+android/local.properties
+android/app/*.keystore
+android/app/*.jks
+
+# temp
+/tmp

@@ -1,0 +1,12 @@
+{
+  "id": "darkstone-weather",
+  "name": "Darkstone Weather",
+  "packageName": "com.darkstone.weather",
+  "repo": "defacesh/darkstone-weather",
+  "platform": "android",
+  "category": "Araçlar",
+  "summary": "Türkiye odaklı sade ve hızlı hava durumu uygulaması.",
+  "iconUrl": "https://raw.githubusercontent.com/defacesh/darkstone-weather/main/assets/logo.png",
+  "featureGraphicUrl": "",
+  "screenshots": []
+}
