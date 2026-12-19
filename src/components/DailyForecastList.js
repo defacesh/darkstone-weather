@@ -216,7 +216,14 @@ function DailyRow({ item, index, unit, globalMin, globalMax, colors, isDark }) {
         </View>
 
         <View style={styles.temperatureColumn}>
-          <Text style={[styles.minTemp, { color: ts }]}>{minText}</Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            style={[styles.minTemp, { color: ts }]}
+          >
+            {minText}
+          </Text>
 
           {validTemps ? (
             <TemperatureRange
@@ -229,7 +236,14 @@ function DailyRow({ item, index, unit, globalMin, globalMax, colors, isDark }) {
             <View style={styles.emptyRange} />
           )}
 
-          <Text style={[styles.maxTemp, { color: tp }]}>{maxText}</Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            style={[styles.maxTemp, { color: tp }]}
+          >
+            {maxText}
+          </Text>
         </View>
 
         <Ionicons
@@ -478,16 +492,23 @@ const styles = StyleSheet.create({
   },
 
   minTemp: {
-    width: 42,
+    width: 46,
     textAlign: "right",
-    fontSize: 17,
+    fontSize: 16,
+    lineHeight: 20,
+    includeFontPadding: false,
+    textAlignVertical: "center",
     fontWeight: "500",
     fontVariant: ["tabular-nums"],
   },
 
   maxTemp: {
-    width: 42,
-    fontSize: 17,
+    width: 46,
+    textAlign: "left",
+    fontSize: 16,
+    lineHeight: 20,
+    includeFontPadding: false,
+    textAlignVertical: "center",
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
