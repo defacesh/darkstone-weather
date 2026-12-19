@@ -1,73 +1,56 @@
 import React, {
   useEffect,
+  useMemo,
   useRef,
   useState,
   useCallback,
 } from "react";
-
 import {
   View,
   Text,
+  TextInput,
+  FlatList,
+  Modal,
   StyleSheet,
   Pressable,
-  ScrollView,
   Animated,
   Easing,
   BackHandler,
   ActivityIndicator,
   StatusBar,
+  Platform,
+  Keyboard,
 } from "react-native";
-
-import { LinearGradient } from "expo-linear-gradient";
+import LinearGradient from "../components/SafeGradient";
+import { Ionicons } from "@expo/vector-icons";
 
 import AppLogo from "../components/AppLogo";
 import { requestForegroundLocationDetailed } from "../services/locationService";
-import { DARK_THEME, RADIUS, ELEVATION } from "../utils/theme";
+import { searchCities } from "../services/cityService";
+import { DARK_THEME, RADIUS, SPACING } from "../utils/theme";
 
-// ==================================================
-// CONSTANTS
-// Onboarding her zaman koyu temayla gösterilir
-// ==================================================
-
+const TOTAL_STEPS = 3;
 const T = DARK_THEME.colors;
 
-const C = {
-  background: T.background,
-  surface: T.surface,
-  surfaceLight: T.surfaceVariant,
-  border: T.border,
-
-  white: T.textPrimary,
-  muted: T.textSecondary,
-
-  primary: T.primary,
-  lilac: T.secondary,
-  gold: T.tertiary,
-  sun: T.sun,
-  moon: T.moon,
-
-  green: "#34D399",
-  coral: T.accentCoral,
-};
-
-const GLASS = "rgba(255,255,255,0.06)";
-const GLASS_BORDER = "rgba(255,255,255,0.12)";
-
-const FALLBACK_CITY = {
-  name: "İstanbul",
-  city: "İstanbul",
-  district: "Merkez",
-  plate: "34",
-  latitude: 41.0082,
-  longitude: 28.9784,
-  type: "city",
-  source: "default",
+const UI = {
+  canvas: "#070B12",
+  card: "rgba(255,255,255,0.035)",
+  cardActive: "rgba(255,255,255,0.08)",
+  line: "rgba(255,255,255,0.09)",
+  lineActive: "rgba(255,255,255,0.24)",
+  ink: "#F4F6F9",
+  sub: "rgba(244,246,249,0.68)",
+  accent: T.primary || "#8AA7FF",
+  accentTint: "rgba(138,167,255,0.12)",
+  warm: T.tertiary || "#E8C374",
+  ok: "#34D399",
+  err: T.accentCoral || "#F87171",
+  onLight: "#090D16",
 };
 
 function isValidCoord(lat, lon) {
   const latitude = Number(lat);
   const longitude = Number(lon);
-
   return (
     Number.isFinite(latitude) &&
     Number.isFinite(longitude) &&
@@ -78,11 +61,13 @@ function isValidCoord(lat, lon) {
   );
 }
 
+function cleanPart(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 function deriveCityAndDistrict(place, fallbackName) {
-  const explicitCity =
-    typeof place?.city === "string" ? place.city.trim() : "";
-  const explicitDistrict =
-    typeof place?.district === "string" ? place.district.trim() : "";
+  const explicitCity = cleanPart(place?.city);
+  const explicitDistrict = cleanPart(place?.district);
 
   if (explicitCity || explicitDistrict) {
     return {
@@ -91,7 +76,7 @@ function deriveCityAndDistrict(place, fallbackName) {
     };
   }
 
-  const rawName = typeof fallbackName === "string" ? fallbackName.trim() : "";
+  const rawName = cleanPart(fallbackName);
   if (rawName.includes("/")) {
     const parts = rawName
       .split("/")
@@ -111,2045 +96,1510 @@ function deriveCityAndDistrict(place, fallbackName) {
   };
 }
 
-// ==================================================
-// MAIN SCREEN
-// ==================================================
+function formatFullPlaceTitle(place) {
+  if (!place) return null;
+
+  const neighborhood = cleanPart(
+    place.neighborhood || place.subLocality || place.districtArea
+  );
+  const district = cleanPart(place.district);
+  const city = cleanPart(place.city);
+  const name = cleanPart(place.name);
+
+  const parts = [];
+  const pushUnique = (val) => {
+    if (!val) return;
+    const norm = val.toLocaleLowerCase("tr");
+    if (!parts.some((p) => p.toLocaleLowerCase("tr") === norm)) {
+      parts.push(val);
+    }
+  };
+
+  if (neighborhood) pushUnique(neighborhood);
+  if (district && district.toLocaleLowerCase("tr") !== "merkez") {
+    pushUnique(district);
+  }
+  if (city) {
+    pushUnique(city);
+  } else if (name) {
+    pushUnique(name);
+  }
+
+  return parts.length > 0 ? parts.join(" / ") : name || "Mevcut Konum";
+}
+
+function formatPlaceMeta(place) {
+  if (!place) return "Konumun sadece sana özel tahmin için kullanılır.";
+
+  const bits = [];
+  const plate = cleanPart(place.plate);
+  const region = cleanPart(place.region || place.country);
+  if (plate) bits.push(`${plate} Plaka`);
+  if (region) bits.push(region);
+  bits.push(
+    `${Number(place.latitude).toFixed(4)}, ${Number(place.longitude).toFixed(4)}`
+  );
+
+  return bits.join(" · ");
+}
 
 export default function OnboardingScreen({
   settings,
   onUpdateSettings,
   onFinish,
 }) {
-  // --------------------------------------------------
-  // STATE
-  // --------------------------------------------------
-
   const [step, setStep] = useState(0);
-
   const [unit, setUnit] = useState(
-    settings?.unit || "metric"
+    settings?.unit === "imperial" ? "imperial" : "metric"
   );
-
   const [themeMode, setThemeMode] = useState(
-    settings?.themeMode || "dark"
+    settings?.themeMode === "light" ? "light" : "dark"
   );
-
   const [verifiedPlace, setVerifiedPlace] = useState(null);
-
+  const [searchOpen, setSearchOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null);
 
-  const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState("info");
+  const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
+  const transitioningRef = useRef(false);
 
-  // --------------------------------------------------
-  // LIFECYCLE REFERENCES
-  // --------------------------------------------------
-
-  const mounted = useRef(true);
-
-  const locationRequestId = useRef(0);
-
-  const transitionRunning = useRef(false);
-
-  // --------------------------------------------------
-  // SCENE ANIMATIONS
-  // --------------------------------------------------
-
-  const [sceneOpacity] = useState(() => new Animated.Value(1));
-
-  const [sceneY] = useState(() => new Animated.Value(0));
-
-  // --------------------------------------------------
-  // AMBIENT BACKGROUND ANIMATION
-  // --------------------------------------------------
-
-  const [orbScale] = useState(() => new Animated.Value(1));
-
-  const [orbOpacity] = useState(() => new Animated.Value(0.45));
-
-  const [orbPosition] = useState(() => new Animated.Value(0));
-
-  // --------------------------------------------------
-  // INTRO ANIMATION
-  // --------------------------------------------------
-
-  const [introOpacity] = useState(() => new Animated.Value(0));
-
-  const [introY] = useState(() => new Animated.Value(24));
-
-  // --------------------------------------------------
-  // SUCCESS ANIMATION
-  // --------------------------------------------------
-
-  const [successScale] = useState(() => new Animated.Value(0.5));
-
-  const [successOpacity] = useState(() => new Animated.Value(0));
-
-  // --------------------------------------------------
-  // MOUNT / UNMOUNT
-  // --------------------------------------------------
+  const stepOpacity = useRef(new Animated.Value(1)).current;
+  const stepY = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    mounted.current = true;
-
+    mountedRef.current = true;
     return () => {
-      mounted.current = false;
-
-      locationRequestId.current += 1;
+      mountedRef.current = false;
+      requestSeqRef.current += 1;
     };
   }, []);
 
-  // ==================================================
-  // AMBIENT ANIMATION
-  // ==================================================
-
-  useEffect(() => {
-    const ambient = Animated.loop(
-      Animated.parallel([
-        Animated.sequence([
-          Animated.timing(orbScale, {
-            toValue: 1.08,
-            duration: 4200,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-
-          Animated.timing(orbScale, {
-            toValue: 1,
-            duration: 4200,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-        ]),
-
-        Animated.sequence([
-          Animated.timing(orbOpacity, {
-            toValue: 0.6,
-            duration: 4200,
-            useNativeDriver: true,
-          }),
-
-          Animated.timing(orbOpacity, {
-            toValue: 0.38,
-            duration: 4200,
-            useNativeDriver: true,
-          }),
-        ]),
-
-        Animated.sequence([
-          Animated.timing(orbPosition, {
-            toValue: 1,
-            duration: 5000,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-
-          Animated.timing(orbPosition, {
-            toValue: 0,
-            duration: 5000,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-        ]),
-      ])
-    );
-
-    ambient.start();
-
-    return () => ambient.stop();
-  }, [orbScale, orbOpacity, orbPosition]);
-
-  // ==================================================
-  // INTRO ANIMATION
-  // ==================================================
-
-  useEffect(() => {
-    const animation = Animated.parallel([
-      Animated.timing(introOpacity, {
-        toValue: 1,
-        duration: 1000,
-        delay: 250,
-        easing: Easing.out(Easing.ease),
-        useNativeDriver: true,
-      }),
-
-      Animated.spring(introY, {
-        toValue: 0,
-        delay: 200,
-        damping: 18,
-        stiffness: 75,
-        mass: 0.8,
-        useNativeDriver: true,
-      }),
-    ]);
-
-    animation.start();
-
-    return () => animation.stop();
-  }, [introOpacity, introY]);
-
-  // ==================================================
-  // SCENE TRANSITION
-  // ==================================================
-
-  const changeStep = useCallback((nextStep) => {
-    if (
-      busy ||
-      transitionRunning.current ||
-      nextStep === step ||
-      nextStep < 0 ||
-      nextStep > 2
-    ) {
-      return;
-    }
-
-    transitionRunning.current = true;
-
-    const direction = nextStep > step ? 1 : -1;
-
-    Animated.parallel([
-      Animated.timing(sceneOpacity, {
-        toValue: 0,
-        duration: 160,
-        useNativeDriver: true,
-      }),
-
-      Animated.timing(sceneY, {
-        toValue: direction * -12,
-        duration: 160,
-        useNativeDriver: true,
-      }),
-    ]).start(({ finished }) => {
-      if (!finished || !mounted.current) {
-        transitionRunning.current = false;
+  const goToStep = useCallback(
+    (nextStep) => {
+      if (
+        busy ||
+        transitioningRef.current ||
+        nextStep === step ||
+        nextStep < 0 ||
+        nextStep >= TOTAL_STEPS
+      ) {
         return;
       }
 
-      setStep(nextStep);
-
-      setMessage("");
-      setMessageType("info");
-      setVerifiedPlace(null);
-
-      sceneY.setValue(direction * 18);
+      transitioningRef.current = true;
+      const dir = nextStep > step ? 1 : -1;
 
       Animated.parallel([
-        Animated.timing(sceneOpacity, {
-          toValue: 1,
-          duration: 360,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-
-        Animated.spring(sceneY, {
+        Animated.timing(stepOpacity, {
           toValue: 0,
-          damping: 20,
-          stiffness: 100,
+          duration: 130,
+          easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
-      ]).start(() => {
-        transitionRunning.current = false;
-      });
-    });
-  }, [busy, step, sceneOpacity, sceneY]);
+        Animated.timing(stepY, {
+          toValue: dir * -10,
+          duration: 130,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]).start(({ finished }) => {
+        if (!finished || !mountedRef.current) {
+          transitioningRef.current = false;
+          return;
+        }
 
-  // ==================================================
-  // ANDROID BACK BUTTON
-  // ==================================================
+        setStep(nextStep);
+        setStatus(null);
+        setVerifiedPlace(null);
+        stepY.setValue(dir * 12);
+
+        Animated.parallel([
+          Animated.timing(stepOpacity, {
+            toValue: 1,
+            duration: 220,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.timing(stepY, {
+            toValue: 0,
+            duration: 220,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          transitioningRef.current = false;
+        });
+      });
+    },
+    [busy, step, stepOpacity, stepY]
+  );
 
   useEffect(() => {
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        if (busy || transitionRunning.current) {
-          return true;
-        }
-
-        if (step > 0) {
-          changeStep(step - 1);
-          return true;
-        }
-
-        return false;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (searchOpen) {
+        setSearchOpen(false);
+        return true;
       }
-    );
+      if (busy || transitioningRef.current) return true;
+      if (step > 0) {
+        goToStep(step - 1);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [step, busy, searchOpen, goToStep]);
 
-    return () => subscription.remove();
-  }, [step, busy, changeStep]);
-
-  // ==================================================
-  // LOCATION VERIFICATION
-  // ==================================================
-
-  const verifyLocation = async () => {
+  const verifyLocation = useCallback(async () => {
     if (busy) return;
-
-    const requestId = ++locationRequestId.current;
+    const reqId = ++requestSeqRef.current;
 
     setBusy(true);
-
     setVerifiedPlace(null);
-
-    setMessage("Konumun belirleniyor...");
-    setMessageType("info");
-
-    successScale.setValue(0.5);
-    successOpacity.setValue(0);
+    setStatus({ type: "info", text: "Bulunduğun yer alınıyor..." });
 
     try {
-      const response =
-        await requestForegroundLocationDetailed();
+      const response = await requestForegroundLocationDetailed();
+      if (!mountedRef.current || reqId !== requestSeqRef.current) return;
 
-      if (
-        !mounted.current ||
-        requestId !== locationRequestId.current
-      ) {
-        return;
-      }
-
-      if (
-        response.status !== "granted" ||
-        !response.location
-      ) {
-        const messages = {
-          denied:
-            "Konum izni verilmedi. İstersen İstanbul ile devam edebilirsin.",
-
+      if (response.status !== "granted" || !response.location) {
+        const map = {
+          denied: "Sorun değil, aşağıdan şehrini kolayca arayabilirsin.",
           unavailable:
-            "Konum servisi şu anda kullanılamıyor. GPS ayarlarını kontrol edebilirsin.",
-
-          timeout:
-            "Konum belirleme zaman aşımına uğradı. Tekrar deneyebilirsin.",
-
-          error:
-            "Konum alınırken bir sorun oluştu. Lütfen tekrar dene.",
+            "Konum servisi kapalı. Aramadan dilediğin şehri seçebilirsin.",
+          timeout: "Biraz uzun sürdü. Tekrar dene ya da şehrini ara.",
+          error: "Konumu alamadık. Dilersen aramadan şehrini seçebilirsin.",
         };
-
-        setMessage(
-          messages[response.status] ||
-            "Konum belirlenemedi. İstanbul ile devam edebilirsin."
-        );
-
-        setMessageType(
-          response.status === "denied"
-            ? "warning"
-            : "error"
-        );
-
+        setStatus({
+          type: response.status === "denied" ? "warning" : "error",
+          text:
+            map[response.status] ||
+            "Aramadan şehrini seçerek hemen başlayabilirsin.",
+        });
         return;
       }
 
       const place = response.location;
-
-      const latitude = Number(place.latitude);
-      const longitude = Number(place.longitude);
-
-      if (!isValidCoord(latitude, longitude)) {
-        throw new Error("Geçersiz koordinat.");
+      const lat = Number(place.latitude ?? place.coords?.latitude);
+      const lon = Number(place.longitude ?? place.coords?.longitude);
+      if (!isValidCoord(lat, lon)) {
+        throw new Error("Geçersiz koordinat");
       }
 
-      const resolvedName =
-        typeof place.name === "string" && place.name.trim()
-          ? place.name.trim()
-          : "Mevcut Konumum";
+      const name = cleanPart(place.name) || "Mevcut Konum";
+      const { city, district } = deriveCityAndDistrict(place, name);
 
-      const { city, district } = deriveCityAndDistrict(
-        place,
-        resolvedName
-      );
-
-      const result = {
+      setVerifiedPlace({
         ...place,
-        name: resolvedName,
+        name,
         city,
         district,
-        latitude,
-        longitude,
+        latitude: lat,
+        longitude: lon,
         type: "gps",
         source: "gps",
-      };
-
-      if (
-        !mounted.current ||
-        requestId !== locationRequestId.current
-      ) {
-        return;
-      }
-
-      setVerifiedPlace(result);
-
-      setMessage("Konumun başarıyla doğrulandı.");
-      setMessageType("success");
-
-      Animated.parallel([
-        Animated.spring(successScale, {
-          toValue: 1,
-          damping: 9,
-          stiffness: 150,
-          useNativeDriver: true,
-        }),
-
-        Animated.timing(successOpacity, {
-          toValue: 1,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } catch (_error) {
-      if (
-        !mounted.current ||
-        requestId !== locationRequestId.current
-      ) {
-        return;
-      }
-
-      setMessage(
-        "Konum alınamadı. İzinlerini ve GPS ayarlarını kontrol edip tekrar deneyebilirsin."
-      );
-
-      setMessageType("error");
-    } finally {
-      if (
-        mounted.current &&
-        requestId === locationRequestId.current
-      ) {
-        setBusy(false);
-      }
-    }
-  };
-
-  // ==================================================
-  // FINISH ONBOARDING
-  // ==================================================
-
-  const finish = async (city) => {
-    if (busy) return;
-
-    const latitude = Number(city?.latitude);
-    const longitude = Number(city?.longitude);
-
-    if (!isValidCoord(latitude, longitude)) {
-      setMessage("Geçerli bir şehir veya konum seçmelisin.");
-      setMessageType("error");
-      return;
-    }
-
-    setBusy(true);
-    setMessage("");
-
-    try {
-      if (typeof onUpdateSettings !== "function") {
-        throw new Error(
-          "Ayar kaydetme fonksiyonu bulunamadı."
-        );
-      }
-
-      const saved = await onUpdateSettings({
-        ...(settings || {}),
-        onboardingCompleted: true,
-
-        selectedCity: {
-          ...city,
-          latitude,
-          longitude,
-        },
-
-        unit,
-        themeMode,
       });
-
-      if (saved === false) {
-        throw new Error("Ayarlar kaydedilemedi.");
-      }
-
-      if (mounted.current) {
-        await onFinish?.();
-      }
-    } catch (_error) {
-      if (mounted.current) {
-        setMessage(
-          "Ayarların kaydedilemedi. Lütfen tekrar dene."
-        );
-
-        setMessageType("error");
-      }
+      setStatus({
+        type: "success",
+        text: "Hazırsın! Konumun başarıyla bulundu.",
+      });
+    } catch {
+      if (!mountedRef.current || reqId !== requestSeqRef.current) return;
+      setStatus({
+        type: "error",
+        text: "Konumu alamadık. Dilersen aramadan şehrini seçebilirsin.",
+      });
     } finally {
-      if (mounted.current) {
+      if (mountedRef.current && reqId === requestSeqRef.current) {
         setBusy(false);
       }
     }
-  };
+  }, [busy]);
 
-  // ==================================================
-  // DERIVED VALUES
-  // ==================================================
+  const handlePickedSearchCity = useCallback((item) => {
+    if (!item || !isValidCoord(item.latitude, item.longitude)) return;
 
-  const orbTranslate = orbPosition.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 18],
-  });
+    requestSeqRef.current += 1;
+    setBusy(false);
+    setVerifiedPlace({
+      name: item.type === "city" ? item.city : item.district || item.name,
+      city: item.city,
+      district: item.district || "Merkez",
+      plate: item.plate || "",
+      region: item.region || item.country || "",
+      latitude: Number(item.latitude),
+      longitude: Number(item.longitude),
+      type: item.type || "city",
+      source: "manual",
+    });
+    setStatus({
+      type: "success",
+      text: "Seçildi! Şimdi hava durumuna geçebilirsin.",
+    });
+    setSearchOpen(false);
+  }, []);
 
-  const messageColor =
-    messageType === "success"
-      ? C.green
-      : messageType === "error"
-        ? C.coral
-        : messageType === "warning"
-          ? C.gold
-          : C.lilac;
+  const finishOnboarding = useCallback(
+    async (city) => {
+      if (busy) return;
+      const lat = Number(city?.latitude);
+      const lon = Number(city?.longitude);
+      if (!isValidCoord(lat, lon)) {
+        setStatus({
+          type: "error",
+          text: "Devam etmek için bir şehir seçebilirsin.",
+        });
+        return;
+      }
 
-  // ==================================================
-  // RENDER
-  // ==================================================
+      setBusy(true);
+      setStatus(null);
+
+      try {
+        if (typeof onUpdateSettings !== "function") {
+          throw new Error("onUpdateSettings eksik");
+        }
+
+        const saved = await onUpdateSettings({
+          ...(settings || {}),
+          onboardingCompleted: true,
+          selectedCity: { ...city, latitude: lat, longitude: lon },
+          unit,
+          themeMode,
+        });
+
+        if (saved === false) {
+          throw new Error("Kayıt başarısız");
+        }
+
+        if (mountedRef.current) {
+          await onFinish?.();
+        }
+      } catch {
+        if (mountedRef.current) {
+          setStatus({
+            type: "error",
+            text: "Ayarlar kaydedilemedi. Lütfen tekrar dene.",
+          });
+        }
+      } finally {
+        if (mountedRef.current) {
+          setBusy(false);
+        }
+      }
+    },
+    [busy, onFinish, onUpdateSettings, settings, themeMode, unit]
+  );
+
+  const summary = useMemo(
+    () =>
+      `${unit === "imperial" ? "°F" : "°C"} · ${
+        themeMode === "light" ? "Açık" : "Koyu"
+      }`,
+    [unit, themeMode]
+  );
 
   return (
     <View style={styles.screen}>
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor={C.background}
+      <StatusBar barStyle="light-content" backgroundColor={UI.canvas} />
+
+      <LinearGradient
+        pointerEvents="none"
+        colors={["#0F172A", UI.canvas, "#05080F"]}
+        locations={[0, 0.45, 1]}
+        style={StyleSheet.absoluteFill}
       />
 
-      {/* ATMOSPHERIC BACKGROUND */}
-
-      <View
-        pointerEvents="none"
-        style={StyleSheet.absoluteFill}
-      >
-        <LinearGradient
-          colors={[T.gradientStart, C.background, C.background]}
-          locations={[0, 0.55, 1]}
-          style={StyleSheet.absoluteFill}
-        />
-
-        {/* Görseldeki büyük ay */}
-        <Animated.View
-          style={[
-            styles.glowOrb,
-            {
-              opacity: orbOpacity,
-              transform: [
-                { scale: orbScale },
-                { translateY: orbTranslate },
-              ],
-            },
-          ]}
-        />
-
-        <View style={styles.bottomGlow} />
-      </View>
-
       {/* HEADER */}
-
       <View style={styles.header}>
-        <View style={styles.logoContainer}>
-          <AppLogo size={34} dark={true} showWordmark={false} />
-
-          <View>
-            <Text style={styles.brandName}>
-              Darkstone Weather
-            </Text>
-
-            <Text style={styles.brandSubtitle}>
-              WEATHER EXPERIENCE
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.stepIndicator}>
-          <Text style={styles.stepIndicatorText}>
-            0{step + 1}
-          </Text>
-
-          <Text style={styles.stepIndicatorDivider}>
-            /
-          </Text>
-
-          <Text style={styles.stepIndicatorMuted}>
-            03
-          </Text>
-        </View>
+        <Text style={styles.headerLabel}>Başlangıç</Text>
+        <Text style={styles.stepIndex}>
+          {step + 1} / {TOTAL_STEPS}
+        </Text>
       </View>
 
-      {/* PROGRESS */}
-
-      <View style={styles.progressTrack}>
-        <View
-          style={[
-            styles.progressFill,
-            {
-              width: `${((step + 1) / 3) * 100}%`,
-            },
-          ]}
-        />
-      </View>
-
-      {/* SCENE */}
-
+      {/* BODY */}
       <Animated.View
         style={[
-          styles.scene,
-          {
-            opacity: sceneOpacity,
-            transform: [{ translateY: sceneY }],
-          },
+          styles.body,
+          { opacity: stepOpacity, transform: [{ translateY: stepY }] },
         ]}
       >
-        <ScrollView
-          contentContainerStyle={styles.sceneContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {step === 0 && (
-            <WelcomeScene
-              introOpacity={introOpacity}
-              introY={introY}
-            />
-          )}
-
-          {step === 1 && (
-            <PreferencesScene
-              unit={unit}
-              setUnit={setUnit}
-              themeMode={themeMode}
-              setThemeMode={setThemeMode}
-            />
-          )}
-
-          {step === 2 && (
-            <LocationScene
-              verifiedPlace={verifiedPlace}
-              busy={busy}
-              message={message}
-              messageColor={messageColor}
-              successScale={successScale}
-              successOpacity={successOpacity}
-              verifyLocation={verifyLocation}
-            />
-          )}
-        </ScrollView>
+        {step === 0 && <WelcomeStep summary={summary} />}
+        {step === 1 && (
+          <PreferencesStep
+            unit={unit}
+            setUnit={setUnit}
+            themeMode={themeMode}
+            setThemeMode={setThemeMode}
+          />
+        )}
+        {step === 2 && (
+          <LocationStep
+            verifiedPlace={verifiedPlace}
+            busy={busy}
+            status={status}
+            onRetry={verifyLocation}
+            onOpenSearch={() => setSearchOpen(true)}
+          />
+        )}
       </Animated.View>
 
       {/* FOOTER */}
-
       <View style={styles.footer}>
         {step === 0 && (
           <PrimaryButton
-            title="Deneyime Başla"
-            onPress={() => changeStep(1)}
-            icon="↗"
+            label="Hemen Başla"
+            onPress={() => goToStep(1)}
             disabled={busy}
           />
         )}
 
         {step === 1 && (
-          <View style={styles.footerActions}>
+          <View style={styles.footerRow}>
             <SecondaryButton
-              title="Geri"
-              onPress={() => changeStep(0)}
-              flex={0.75}
+              label="Geri"
+              onPress={() => goToStep(0)}
               disabled={busy}
+              style={{ flex: 0.6 }}
             />
-
             <PrimaryButton
-              title="Devam Et"
-              onPress={() => changeStep(2)}
-              flex={1.5}
-              icon="→"
+              label="Devam Et"
+              onPress={() => goToStep(2)}
               disabled={busy}
+              style={{ flex: 1.4 }}
             />
           </View>
         )}
 
         {step === 2 && (
           <>
-            {verifiedPlace ? (
-              <PrimaryButton
-                title="Konumumu Onayla"
-                onPress={() => finish(verifiedPlace)}
-                disabled={busy}
-                loading={busy}
-                icon="✓"
-              />
-            ) : (
-              <PrimaryButton
-                title="Konumumu Bul"
-                onPress={verifyLocation}
-                disabled={busy}
-                loading={busy}
-                icon="⌖"
-              />
-            )}
+            <PrimaryButton
+              label={verifiedPlace ? "Uygulamaya Geç" : "Konumumu Bul"}
+              loading={busy}
+              disabled={busy}
+              onPress={() =>
+                verifiedPlace
+                  ? finishOnboarding(verifiedPlace)
+                  : verifyLocation()
+              }
+            />
 
             <SecondaryButton
-              title="İstanbul ile devam et"
-              onPress={() => finish(FALLBACK_CITY)}
+              label="Başka bir il veya ilçe ara"
+              icon="search"
               disabled={busy}
+              onPress={() => setSearchOpen(true)}
             />
 
             <Pressable
-              onPress={() => changeStep(1)}
+              onPress={() => goToStep(1)}
               disabled={busy}
               style={styles.backLink}
             >
-              <Text style={styles.backLinkText}>
-                ← Tercihlerime dön
-              </Text>
+              <Text style={styles.backLinkText}>Tercihlere dön</Text>
             </Pressable>
           </>
         )}
-
-        <Text style={styles.footerCaption}>
-          GÖKYÜZÜNE BİR BAKIŞ
-        </Text>
       </View>
+
+      <OnboardingCitySearchModal
+        visible={searchOpen}
+        selectedPlace={verifiedPlace}
+        onClose={() => setSearchOpen(false)}
+        onSelect={handlePickedSearchCity}
+      />
     </View>
   );
 }
 
-// ==================================================
-// WELCOME SCENE
-// ==================================================
-
-function WelcomeScene({
-  introOpacity,
-  introY,
-}) {
-  const [cloudFloat] = useState(() => new Animated.Value(0));
-
-  const [sunPulse] = useState(() => new Animated.Value(1));
+function WelcomeStep({ summary }) {
+  const logoEnter = useRef(new Animated.Value(0)).current;
+  const breathe = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    const cloudAnimation = Animated.loop(
+    Animated.spring(logoEnter, {
+      toValue: 1,
+      damping: 18,
+      stiffness: 170,
+      mass: 0.9,
+      useNativeDriver: true,
+    }).start();
+
+    const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(cloudFloat, {
+        Animated.timing(breathe, {
           toValue: 1,
-          duration: 3000,
-          easing: Easing.inOut(Easing.ease),
+          duration: 2400,
+          easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
-
-        Animated.timing(cloudFloat, {
+        Animated.timing(breathe, {
           toValue: 0,
-          duration: 3000,
-          easing: Easing.inOut(Easing.ease),
+          duration: 2400,
+          easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
       ])
     );
+    loop.start();
+    return () => loop.stop();
+  }, [logoEnter, breathe]);
 
-    const sunAnimation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(sunPulse, {
-          toValue: 1.08,
-          duration: 2400,
-          useNativeDriver: true,
-        }),
+  const logoScale = Animated.multiply(
+    logoEnter.interpolate({
+      inputRange: [0, 1],
+      outputRange: [0.86, 1],
+    }),
+    breathe.interpolate({
+      inputRange: [0, 1],
+      outputRange: [1, 1.035],
+    })
+  );
 
-        Animated.timing(sunPulse, {
-          toValue: 1,
-          duration: 2400,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-
-    cloudAnimation.start();
-    sunAnimation.start();
-
-    return () => {
-      cloudAnimation.stop();
-      sunAnimation.stop();
-    };
-  }, [cloudFloat, sunPulse]);
-
-  const cloudTranslate = cloudFloat.interpolate({
+  const haloScale = breathe.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -13],
+    outputRange: [0.96, 1.12],
+  });
+
+  const haloOpacity = breathe.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.22, 0.5],
   });
 
   return (
-    <View style={styles.welcome}>
-      {/* HERO ILLUSTRATION: altın güneş + mor cam bulut */}
+    <View style={styles.step}>
+      <View style={styles.heroCenter}>
+        <View style={styles.heroLogoStage}>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.heroHalo,
+              {
+                opacity: haloOpacity,
+                transform: [{ scale: haloScale }],
+              },
+            ]}
+          />
+          <Animated.View
+            style={[
+              styles.heroLogoRing,
+              {
+                opacity: logoEnter,
+                transform: [{ scale: logoScale }],
+              },
+            ]}
+          >
+            <AppLogo size={136} dark showWordmark={false} />
+          </Animated.View>
+        </View>
 
-      <View style={styles.skyArtwork}>
-        <View style={styles.skyRingOuter} />
-        <View style={styles.skyRingInner} />
-
-        <View style={styles.heroSunGlow} />
-
-        <Animated.View
-          style={[
-            styles.heroSun,
-            {
-              transform: [{ scale: sunPulse }],
-            },
-          ]}
-        />
-
-        <Animated.View
-          style={[
-            styles.heroCloud,
-            {
-              transform: [
-                { translateY: cloudTranslate },
-              ],
-            },
-          ]}
-        >
-          <View style={styles.cloudPartOne} />
-          <View style={styles.cloudPartTwo} />
-          <View style={styles.cloudPartThree} />
-        </Animated.View>
-
-        <View style={styles.skyStarOne} />
-        <View style={styles.skyStarTwo} />
-        <View style={styles.skyStarThree} />
+        <Text style={styles.welcomeTag}>Hoş geldin</Text>
+        <Text style={styles.heroAppName}>Darkstone Weather</Text>
+        <Text style={styles.subtitleCenter}>
+          Anlık, saatlik ve 7 günlük tahminler her an cebinde. Birkaç saniyede
+          sana özel hale getirelim.
+        </Text>
       </View>
 
-      {/* HERO COPY (sola hizalı, görseldeki gibi) */}
+      <View style={styles.table}>
+        <TableRow label="Kapsam" value="Anlık · Saatlik · 7 Gün" />
+        <TableRow label="Görünüm" value={summary} />
+        <TableRow label="Konum" value="Otomatik veya 81 il" last />
+      </View>
+    </View>
+  );
+}
+
+function TableRow({ label, value, last }) {
+  return (
+    <View style={[styles.tableRow, !last && styles.tableDivider]}>
+      <Text style={styles.tableLabel}>{label}</Text>
+      <Text style={styles.tableValue}>{value}</Text>
+    </View>
+  );
+}
+
+function PreferencesStep({ unit, setUnit, themeMode, setThemeMode }) {
+  const isImperial = unit === "imperial";
+  const isLight = themeMode === "light";
+
+  const previewTemp = isImperial ? "72°F" : "22°C";
+  const previewFeels = isImperial ? "Hissedilen 70°F" : "Hissedilen 21°C";
+  const previewMeta = isImperial
+    ? "Rüzgar 11 mph · Nem %58"
+    : "Rüzgar 18 km/s · Nem %58";
+
+  const themePulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    themePulse.setValue(0.85);
+    Animated.timing(themePulse, {
+      toValue: 1,
+      duration: 240,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [unit, themeMode, themePulse]);
+
+  return (
+    <View style={styles.step}>
+      <Text style={styles.title}>Sana göre</Text>
+      <Text style={styles.subtitle}>
+        Dokun ve farkı yukarıdaki kartta anında gör.
+      </Text>
 
       <Animated.View
-        style={{
-          opacity: introOpacity,
-          transform: [{ translateY: introY }],
-          alignItems: "flex-start",
-          alignSelf: "stretch",
-        }}
+        style={[
+          styles.previewCard,
+          isLight ? styles.previewCardLight : styles.previewCardDark,
+          { opacity: themePulse },
+        ]}
       >
-        <Text style={styles.eyebrow}>
-          ≋  HAVA DURUMUNA YENİ BİR BAKIŞ
-        </Text>
+        <View style={styles.previewTop}>
+          <View>
+            <Text
+              style={[
+                styles.previewCity,
+                isLight && styles.previewTextDark,
+              ]}
+            >
+              İstanbul
+            </Text>
+            <Text
+              style={[
+                styles.previewSub,
+                isLight && styles.previewSubDark,
+              ]}
+            >
+              {isLight ? "Açık tema" : "Koyu tema"} · {isImperial ? "°F" : "°C"}
+            </Text>
+          </View>
+          <Ionicons
+            name={isLight ? "sunny" : "moon"}
+            size={24}
+            color={isLight ? "#D97706" : UI.warm}
+          />
+        </View>
 
-        <Text style={styles.heroTitle}>
-          Gökyüzü{"\n"}
-          <Text style={styles.heroTitleAccent}>
-            hep yanında.
+        <View style={styles.previewBottom}>
+          <Text
+            style={[
+              styles.previewTemp,
+              isLight && styles.previewTextDark,
+            ]}
+          >
+            {previewTemp}
           </Text>
-        </Text>
-
-        <Text style={styles.heroDescription}>
-          Yaşadığın anın havasını keşfet.
-          {"\n"}
-          Sade, anlaşılır ve sana özel.
-        </Text>
-
-        <View style={styles.featureLine}>
-          <Feature label="Anlık hava" />
-
-          <View style={styles.featureDivider} />
-
-          <Feature label="7 günlük tahmin" />
-
-          <View style={styles.featureDivider} />
-
-          <Feature label="Sade deneyim" />
+          <View style={{ alignItems: "flex-end" }}>
+            <Text
+              style={[
+                styles.previewFeels,
+                isLight && styles.previewTextDark,
+              ]}
+            >
+              {previewFeels}
+            </Text>
+            <Text
+              style={[
+                styles.previewMeta,
+                isLight && styles.previewSubDark,
+              ]}
+            >
+              {previewMeta}
+            </Text>
+          </View>
         </View>
       </Animated.View>
-    </View>
-  );
-}
 
-// ==================================================
-// PREFERENCES SCENE
-// ==================================================
-
-function PreferencesScene({
-  unit,
-  setUnit,
-  themeMode,
-  setThemeMode,
-}) {
-  return (
-    <View style={styles.preferences}>
-      <View style={styles.sceneHeading}>
-        <Text style={styles.eyebrow}>
-          SANA ÖZEL DENEYİM
-        </Text>
-
-        <Text style={styles.sceneTitle}>
-          Nasıl görmek{"\n"}istersin?
-        </Text>
-
-        <Text style={styles.sceneDescription}>
-          Küçük tercihlerin, daha kişisel bir deneyim yaratır.
-        </Text>
-      </View>
-
-      {/* UNIT */}
-
-      <View style={styles.preferenceGroup}>
-        <View style={styles.groupHeading}>
-          <Text style={styles.groupTitle}>
-            Sıcaklık birimi
-          </Text>
-
-          <Text style={styles.groupHint}>
-            01 / 02
-          </Text>
-        </View>
-
-        <View style={styles.selectionRow}>
-          <SelectionCard
-            selected={unit === "metric"}
-            onPress={() => setUnit("metric")}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Sıcaklık nasıl görünsün?</Text>
+        <View style={styles.choiceGrid}>
+          <ChoiceTile
+            active={!isImperial}
             symbol="°C"
             title="Santigrat"
-            subtitle="Celsius"
+            hint="km/s · hPa"
+            accentColor={UI.accent}
+            activeTint={UI.accentTint}
+            onPress={() => setUnit("metric")}
           />
-
-          <SelectionCard
-            selected={unit === "imperial"}
-            onPress={() => setUnit("imperial")}
+          <ChoiceTile
+            active={isImperial}
             symbol="°F"
             title="Fahrenheit"
-            subtitle="Fahrenheit"
+            hint="mph · inHg"
+            accentColor={UI.warm}
+            activeTint="rgba(232,195,116,0.14)"
+            onPress={() => setUnit("imperial")}
           />
         </View>
       </View>
 
-      {/* THEME */}
-
-      <View style={styles.preferenceGroup}>
-        <View style={styles.groupHeading}>
-          <Text style={styles.groupTitle}>
-            Görünüm
-          </Text>
-
-          <Text style={styles.groupHint}>
-            02 / 02
-          </Text>
-        </View>
-
-        <View style={styles.selectionRow}>
-          <ThemeSelection
-            selected={themeMode === "light"}
-            onPress={() => setThemeMode("light")}
-            mode="light"
-          />
-
-          <ThemeSelection
-            selected={themeMode === "dark"}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Hangi atmosfer daha iyi?</Text>
+        <View style={styles.choiceGrid}>
+          <ChoiceTile
+            active={!isLight}
+            icon="moon"
+            title="Koyu"
+            hint="Göz yormayan gece"
+            accentColor={UI.accent}
+            activeTint={UI.accentTint}
             onPress={() => setThemeMode("dark")}
-            mode="dark"
+          />
+          <ChoiceTile
+            active={isLight}
+            icon="sunny"
+            title="Açık"
+            hint="Ferah gündüz"
+            accentColor={UI.warm}
+            activeTint="rgba(232,195,116,0.14)"
+            onPress={() => setThemeMode("light")}
           />
         </View>
       </View>
-
-      <Text style={styles.preferenceNote}>
-        Bu tercihleri istediğin zaman ayarlardan değiştirebilirsin.
-      </Text>
     </View>
   );
 }
 
-// ==================================================
-// LOCATION SCENE
-// ==================================================
-
-function LocationScene({
-  verifiedPlace,
-  busy,
-  message,
-  messageColor,
-  successScale,
-  successOpacity,
-  verifyLocation,
+function ChoiceTile({
+  active,
+  icon,
+  symbol,
+  title,
+  hint,
+  accentColor,
+  activeTint,
+  onPress,
 }) {
   return (
-    <View style={styles.locationScene}>
-      {/* LOCATION ARTWORK */}
-
-      <View style={styles.locationArtwork}>
-        <View style={styles.locationOrbitOne} />
-        <View style={styles.locationOrbitTwo} />
-
-        <View style={styles.locationCore}>
-          <Text style={styles.locationPin}>
-            ⌖
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: active }}
+      style={({ pressed }) => [
+        styles.choiceTile,
+        active && {
+          backgroundColor: activeTint || UI.cardActive,
+          borderColor: accentColor,
+          borderWidth: 1.5,
+        },
+        pressed && { opacity: 0.85 },
+      ]}
+    >
+      <View style={styles.choiceTop}>
+        {icon ? (
+          <Ionicons
+            name={icon}
+            size={20}
+            color={active ? accentColor : UI.sub}
+          />
+        ) : (
+          <Text
+            style={[
+              styles.choiceSymbol,
+              active && { color: accentColor },
+            ]}
+          >
+            {symbol}
           </Text>
-        </View>
-
-        <View style={styles.locationPulseDot} />
-      </View>
-
-      {/* HEADING */}
-
-      <View style={styles.sceneHeading}>
-        <Text style={styles.eyebrow}>
-          SON BİR ADIM
-        </Text>
-
-        <Text style={styles.sceneTitle}>
-          Hangi gökyüzüne{"\n"}
-          <Text style={styles.heroTitleAccent}>
-            bakıyoruz?
-          </Text>
-        </Text>
-
-        <Text style={styles.sceneDescription}>
-          Bulunduğun konumu belirleyelim ve sana uygun hava durumu
-          bilgisini gösterelim.
-        </Text>
-      </View>
-
-      {/* LOCATION RESULT */}
-
-      {verifiedPlace ? (
-        <Animated.View
+        )}
+        <View
           style={[
-            styles.verifiedCard,
-            {
-              opacity: successOpacity,
-              transform: [{ scale: successScale }],
-            },
+            styles.radioDot,
+            active && { borderColor: accentColor, backgroundColor: accentColor },
           ]}
-        >
-          <View style={styles.verifiedIcon}>
-            <Text style={styles.verifiedCheck}>
-              ✓
-            </Text>
-          </View>
+        />
+      </View>
+      <View>
+        <Text style={[styles.choiceTitle, active && { color: UI.ink }]}>
+          {title}
+        </Text>
+        <Text style={styles.choiceHint}>{hint}</Text>
+      </View>
+    </Pressable>
+  );
+}
 
-          <View style={{ flex: 1 }}>
-            <Text style={styles.verifiedLabel}>
-              KONUM DOĞRULANDI
-            </Text>
+function LocationStep({
+  verifiedPlace,
+  busy,
+  status,
+  onRetry,
+  onOpenSearch,
+}) {
+  const radarAnim = useRef(new Animated.Value(0)).current;
 
-            <Text style={styles.verifiedName}>
-              {verifiedPlace.name}
-            </Text>
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(radarAnim, {
+        toValue: 1,
+        duration: 2400,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      })
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [radarAnim]);
 
-            <Text style={styles.verifiedCoordinates}>
-              {verifiedPlace.latitude.toFixed(4)},{" "}
-              {verifiedPlace.longitude.toFixed(4)}
-            </Text>
-          </View>
-        </Animated.View>
-      ) : (
-        <View style={styles.locationInfo}>
-          <Text style={styles.locationInfoIcon}>
-            ◎
-          </Text>
+  const pingScale = radarAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.65, 1.9],
+  });
 
-          <View style={{ flex: 1 }}>
-            <Text style={styles.locationInfoTitle}>
-              Konumunu kullan
-            </Text>
+  const pingOpacity = radarAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.55, 0],
+  });
 
-            <Text style={styles.locationInfoDescription}>
-              Şehrini belirlemek için konum izni gerekir.
-            </Text>
-          </View>
-        </View>
-      )}
+  const statusColor =
+    status?.type === "success"
+      ? UI.ok
+      : status?.type === "error"
+        ? UI.err
+        : status?.type === "warning"
+          ? UI.warm
+          : UI.accent;
 
-      {/* MESSAGE */}
+  const displayName = formatFullPlaceTitle(verifiedPlace);
+  const metaText = formatPlaceMeta(verifiedPlace);
 
-      {message ? (
-        <View style={styles.messageContainer}>
-          {busy ? (
-            <ActivityIndicator
-              color={C.lilac}
-              size="small"
-            />
-          ) : (
-            <View
+  return (
+    <View style={styles.step}>
+      <Text style={styles.title}>Şehrini seç</Text>
+      <Text style={styles.subtitle}>
+        Bulunduğun yerin havasını anında gösterelim. Dilersen arama ile başka
+        bir yer seçebilirsin.
+      </Text>
+
+      <View
+        style={[
+          styles.radarStage,
+          verifiedPlace && styles.radarStageActive,
+        ]}
+      >
+        <View style={styles.radarVisual}>
+          {!verifiedPlace && (
+            <Animated.View
+              pointerEvents="none"
               style={[
-                styles.messageDot,
-                { backgroundColor: messageColor },
+                styles.radarPing,
+                {
+                  borderColor: busy ? UI.accent : UI.warm,
+                  opacity: pingOpacity,
+                  transform: [{ scale: pingScale }],
+                },
               ]}
             />
           )}
+          <View
+            style={[
+              styles.radarCore,
+              verifiedPlace && styles.radarCoreActive,
+            ]}
+          >
+            <Ionicons
+              name={
+                verifiedPlace
+                  ? "checkmark"
+                  : busy
+                    ? "radio-outline"
+                    : "navigate"
+              }
+              size={22}
+              color={verifiedPlace ? UI.onLight : UI.ink}
+            />
+          </View>
+        </View>
 
-          <Text style={styles.messageText}>
-            {message}
+        <View style={{ flex: 1 }}>
+          <Text
+            style={[
+              styles.radarTag,
+              { color: verifiedPlace ? UI.ok : UI.accent },
+            ]}
+          >
+            {verifiedPlace
+              ? verifiedPlace.source === "manual"
+                ? "HARİKA SEÇİM"
+                : "KONUMUN BULUNDU"
+              : busy
+                ? "KONUMUN BULUNUYOR"
+                : "TEK DOKUNUŞLA BUL"}
+          </Text>
+          <Text numberOfLines={2} style={styles.locationTitle}>
+            {displayName || "Şehrini belirleyelim"}
+          </Text>
+          <Text numberOfLines={2} style={styles.locationCoords}>
+            {metaText}
           </Text>
         </View>
+
+        {verifiedPlace && (
+          <Pressable
+            onPress={
+              verifiedPlace.source === "manual" ? onOpenSearch : onRetry
+            }
+            disabled={busy}
+            hitSlop={10}
+            style={styles.changeBtn}
+          >
+            <Text style={styles.changeBtnText}>Değiştir</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {status?.text ? (
+        <View style={styles.statusRow}>
+          {busy ? (
+            <ActivityIndicator size="small" color={UI.accent} />
+          ) : (
+            <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+          )}
+          <Text style={styles.statusText}>{status.text}</Text>
+        </View>
       ) : null}
-
-      {/* RETRY */}
-
-      {verifiedPlace && (
-        <Pressable
-          onPress={verifyLocation}
-          disabled={busy}
-          style={styles.retryLocation}
-        >
-          <Text style={styles.retryLocationText}>
-            Konumu yeniden kontrol et
-          </Text>
-        </Pressable>
-      )}
     </View>
   );
 }
 
-// ==================================================
-// FEATURE COMPONENT
-// ==================================================
-
-function Feature({ label }) {
-  return (
-    <Text style={styles.featureText}>
-      {label}
-    </Text>
-  );
-}
-
-// ==================================================
-// SELECTION CARD
-// ==================================================
-
-function SelectionCard({
-  selected,
-  onPress,
-  symbol,
-  title,
-  subtitle,
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      style={({ pressed }) => [
-        styles.selectionCard,
-        selected && styles.selectionCardActive,
-        pressed && { opacity: 0.8 },
-      ]}
-    >
-      <View style={styles.selectionTop}>
-        <Text
-          style={[
-            styles.selectionSymbol,
-            selected && { color: C.lilac },
-          ]}
-        >
-          {symbol}
-        </Text>
-
-        <View
-          style={[
-            styles.selectionRadio,
-            selected && styles.selectionRadioActive,
-          ]}
-        >
-          {selected && (
-            <View style={styles.selectionRadioDot} />
-          )}
-        </View>
-      </View>
-
-      <Text style={styles.selectionTitle}>
-        {title}
-      </Text>
-
-      <Text style={styles.selectionSubtitle}>
-        {subtitle}
-      </Text>
-    </Pressable>
-  );
-}
-
-// ==================================================
-// THEME SELECTION
-// ==================================================
-
-function ThemeSelection({
-  selected,
-  onPress,
-  mode,
-}) {
-  const light = mode === "light";
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      style={({ pressed }) => [
-        styles.themeSelection,
-        selected && styles.themeSelectionActive,
-        pressed && { opacity: 0.8 },
-      ]}
-    >
-      <View
-        style={[
-          styles.themePreview,
-          {
-            backgroundColor: light
-              ? "#F6F5FC"
-              : "#0C0C14",
-          },
-        ]}
-      >
-        <View
-          style={[
-            styles.themePreviewTop,
-            {
-              backgroundColor: light
-                ? "#FFFFFF"
-                : "#2B2559",
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.themePreviewSun,
-              {
-                backgroundColor: light
-                  ? "#E0A91F"
-                  : C.gold,
-              },
-            ]}
-          />
-
-          <View
-            style={[
-              styles.themePreviewLine,
-              {
-                backgroundColor: light
-                  ? "#D6D2F0"
-                  : "#6A5CC8",
-              },
-            ]}
-          />
-        </View>
-
-        <View style={styles.themePreviewBottom}>
-          <View
-            style={[
-              styles.themePreviewSmall,
-              {
-                backgroundColor: light
-                  ? "#FFFFFF"
-                  : "#23233A",
-              },
-            ]}
-          />
-
-          <View
-            style={[
-              styles.themePreviewSmall,
-              {
-                backgroundColor: light
-                  ? "#FFFFFF"
-                  : "#23233A",
-              },
-            ]}
-          />
-        </View>
-      </View>
-
-      <View style={styles.themeSelectionFooter}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.selectionTitle}>
-            {light ? "Açık" : "Koyu"}
-          </Text>
-
-          <Text style={styles.selectionSubtitle}>
-            {light ? "Gündüz" : "Gece"}
-          </Text>
-        </View>
-
-        <View
-          style={[
-            styles.selectionRadio,
-            selected && styles.selectionRadioActive,
-          ]}
-        >
-          {selected && (
-            <View style={styles.selectionRadioDot} />
-          )}
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
-// ==================================================
-// PRIMARY BUTTON
-// ==================================================
-
-function PrimaryButton({
-  title,
-  onPress,
-  disabled,
-  loading,
-  icon,
-  flex,
-}) {
+function PrimaryButton({ label, onPress, disabled, loading, style }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       style={({ pressed }) => [
-        styles.primaryButton,
-        flex ? { flex } : null,
-
-        pressed &&
-          !disabled && {
-            opacity: 0.85,
-            transform: [{ scale: 0.985 }],
-          },
-
-        disabled && { opacity: 0.6 },
+        styles.btn,
+        styles.btnPrimary,
+        style,
+        pressed && !disabled && { opacity: 0.88 },
+        disabled && { opacity: 0.45 },
       ]}
     >
       {loading ? (
-        <ActivityIndicator color="#FFFFFF" />
+        <ActivityIndicator color={UI.onLight} />
       ) : (
-        <>
-          <Text style={styles.primaryButtonText}>
-            {title}
-          </Text>
-
-          {icon ? (
-            <Text style={styles.primaryButtonIcon}>
-              {icon}
-            </Text>
-          ) : null}
-        </>
+        <Text style={styles.btnPrimaryText}>{label}</Text>
       )}
     </Pressable>
   );
 }
 
-// ==================================================
-// SECONDARY BUTTON
-// ==================================================
-
-function SecondaryButton({
-  title,
-  onPress,
-  disabled,
-  flex,
-}) {
+function SecondaryButton({ label, icon, onPress, disabled, style }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       style={({ pressed }) => [
-        styles.secondaryButton,
-        flex ? { flex } : null,
-        pressed && !disabled && { opacity: 0.7 },
-        disabled && { opacity: 0.5 },
+        styles.btn,
+        styles.btnSecondary,
+        style,
+        pressed && !disabled && { opacity: 0.78 },
+        disabled && { opacity: 0.45 },
       ]}
     >
-      <Text style={styles.secondaryButtonText}>
-        {title}
-      </Text>
+      {icon ? <Ionicons name={icon} size={18} color={UI.ink} /> : null}
+      <Text style={styles.btnSecondaryText}>{label}</Text>
     </Pressable>
   );
 }
 
-// ==================================================
-// STYLES
-// ==================================================
+function OnboardingCitySearchModal({
+  visible,
+  selectedPlace,
+  onClose,
+  onSelect,
+}) {
+  const [query, setQuery] = useState("");
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setQuery("");
+      setFocused(false);
+    }
+  }, [visible]);
+
+  const results = useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+    return searchCities(trimmed, 40);
+  }, [query]);
+
+  const handlePick = useCallback(
+    (item) => {
+      Keyboard.dismiss();
+      onSelect?.(item);
+    },
+    [onSelect]
+  );
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <View style={styles.modalScreen}>
+        <View style={styles.modalHeader}>
+          <Pressable onPress={onClose} hitSlop={10} style={styles.modalClose}>
+            <Ionicons name="close" size={20} color={UI.ink} />
+          </Pressable>
+          <Text style={styles.modalTitle}>Şehir ara</Text>
+        </View>
+
+        <View style={styles.modalSearchWrap}>
+          <View
+            style={[
+              styles.modalSearchBox,
+              (focused || query.trim().length > 0) && {
+                borderColor: UI.lineActive,
+              },
+            ]}
+          >
+            <Ionicons name="search" size={18} color={UI.sub} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              placeholder="İl, ilçe veya plaka yaz..."
+              placeholderTextColor={UI.sub}
+              style={styles.modalInput}
+              autoFocus
+              autoCorrect={false}
+              autoCapitalize="words"
+              returnKeyType="search"
+            />
+            {query.length > 0 && (
+              <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                <Ionicons name="close-circle" size={18} color={UI.sub} />
+              </Pressable>
+            )}
+          </View>
+        </View>
+
+        {query.trim().length === 0 ? (
+          <View style={styles.modalEmpty}>
+            <Text style={styles.modalEmptyTitle}>Nereye bakalım?</Text>
+            <Text style={styles.modalEmptyCopy}>
+              81 il ve tüm ilçeler arasında hızlıca ara.
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={results}
+            keyExtractor={(item, idx) =>
+              `${item.id || item.plate || "loc"}-${item.name}-${idx}`
+            }
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.modalList}
+            ListEmptyComponent={
+              <View style={styles.modalEmpty}>
+                <Text style={styles.modalEmptyTitle}>Bulunamadı</Text>
+                <Text style={styles.modalEmptyCopy}>
+                  “{query.trim()}” için sonuç yok. Farklı bir yazım dene.
+                </Text>
+              </View>
+            }
+            renderItem={({ item }) => {
+              const isSelected =
+                selectedPlace?.city === item.city &&
+                (selectedPlace?.district || "Merkez") ===
+                  (item.district || "Merkez");
+
+              return (
+                <Pressable
+                  onPress={() => handlePick(item)}
+                  style={({ pressed }) => [
+                    styles.modalRow,
+                    isSelected && styles.modalRowActive,
+                    pressed && { opacity: 0.78 },
+                  ]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={styles.modalRowTitle}>
+                      {item.name}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.modalRowSub}>
+                      {item.subtitle ||
+                        (item.type === "city" ? "İl" : item.city)}
+                    </Text>
+                  </View>
+                  {isSelected ? (
+                    <Ionicons name="checkmark" size={18} color={UI.accent} />
+                  ) : null}
+                </Pressable>
+              );
+            }}
+          />
+        )}
+      </View>
+    </Modal>
+  );
+}
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: C.background,
-    paddingTop: 54,
+    backgroundColor: UI.canvas,
+    paddingTop: Platform.OS === "ios" ? 56 : 24,
   },
-
-  // Üstten sarkan büyük ay
-  glowOrb: {
-    position: "absolute",
-    top: -150,
-    alignSelf: "center",
-    width: 360,
-    height: 360,
-    borderRadius: 180,
-    backgroundColor: C.moon,
-    shadowColor: C.moon,
-    shadowOpacity: 0.8,
-    shadowRadius: 100,
-    elevation: 20,
-  },
-
-  bottomGlow: {
-    position: "absolute",
-    bottom: -150,
-    left: -80,
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: C.primary,
-    opacity: 0.1,
-  },
-
   header: {
-    paddingHorizontal: 28,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    paddingHorizontal: SPACING.lg,
   },
-
-  logoContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 11,
-  },
-
-  brandName: {
-    color: C.white,
-    fontSize: 16,
-    fontWeight: "800",
-    letterSpacing: 2,
-  },
-
-  brandSubtitle: {
-    color: C.muted,
-    fontSize: 8,
-    letterSpacing: 1.7,
-    marginTop: 3,
-  },
-
-  stepIndicator: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-
-  stepIndicatorText: {
-    color: C.white,
+  headerLabel: {
+    color: UI.sub,
     fontSize: 14,
-    fontWeight: "700",
+    fontWeight: "500",
   },
-
-  stepIndicatorDivider: {
-    color: "#4A4A66",
+  stepIndex: {
+    color: UI.sub,
+    fontSize: 14,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
   },
-
-  stepIndicatorMuted: {
-    color: C.muted,
-    fontSize: 13,
-  },
-
-  progressTrack: {
-    height: 2,
-    backgroundColor: "rgba(255,255,255,0.09)",
-    marginHorizontal: 28,
-    marginTop: 22,
-    overflow: "hidden",
-  },
-
-  progressFill: {
-    height: 2,
-    backgroundColor: C.primary,
-    borderRadius: 2,
-  },
-
-  scene: {
+  body: {
     flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: SPACING.lg,
   },
-
-  sceneContent: {
-    flexGrow: 1,
-    paddingHorizontal: 28,
-    paddingTop: 10,
-    paddingBottom: 24,
+  step: {
+    gap: 16,
   },
-
-  welcome: {
-    flex: 1,
+  heroCenter: {
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 6,
+  },
+  heroLogoStage: {
+    width: 184,
+    height: 184,
     alignItems: "center",
     justifyContent: "center",
-    paddingBottom: 10,
+    marginBottom: 4,
   },
-
-  skyArtwork: {
-    width: 300,
-    height: 270,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-
-  skyRingOuter: {
+  heroHalo: {
     position: "absolute",
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    borderWidth: 1,
-    borderColor: "rgba(169,155,255,0.14)",
+    width: 180,
+    height: 180,
+    borderRadius: 52,
+    backgroundColor: UI.accentTint,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(138,167,255,0.28)",
   },
-
-  skyRingInner: {
-    position: "absolute",
-    width: 190,
-    height: 190,
-    borderRadius: 95,
-    borderWidth: 1,
-    borderColor: "rgba(169,155,255,0.22)",
+  heroLogoRing: {
+    padding: 10,
+    borderRadius: 42,
+    backgroundColor: UI.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: UI.lineActive,
   },
-
-  heroSun: {
-    position: "absolute",
-    width: 105,
-    height: 105,
-    borderRadius: 53,
-    backgroundColor: C.sun,
-    top: 40,
-    right: 64,
-    ...ELEVATION.glowWarm,
-  },
-
-  heroSunGlow: {
-    position: "absolute",
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    top: 12,
-    right: 36,
-    backgroundColor: "rgba(252,217,122,0.10)",
-  },
-
-  heroCloud: {
-    position: "absolute",
-    bottom: 72,
-    left: 58,
-    width: 175,
-    height: 60,
-  },
-
-  // Koyu mor, buzlu cam hissi veren bulut
-  cloudPartOne: {
-    position: "absolute",
-    width: 105,
-    height: 48,
-    borderRadius: 30,
-    backgroundColor: "#4B4290",
-    bottom: 0,
-    left: 0,
-  },
-
-  cloudPartTwo: {
-    position: "absolute",
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: "#6A5CC8",
-    bottom: 8,
-    left: 38,
-  },
-
-  cloudPartThree: {
-    position: "absolute",
-    width: 74,
-    height: 52,
-    borderRadius: 30,
-    backgroundColor: "#3A3375",
-    bottom: 0,
-    right: 0,
-  },
-
-  skyStarOne: {
-    position: "absolute",
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: C.lilac,
-    top: 68,
-    left: 54,
-  },
-
-  skyStarTwo: {
-    position: "absolute",
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: C.white,
-    top: 130,
-    right: 45,
-  },
-
-  skyStarThree: {
-    position: "absolute",
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: C.gold,
-    bottom: 55,
-    right: 66,
-  },
-
-  // Altın sarısı küçük başlık (görseldeki ikon rengi)
-  eyebrow: {
-    color: C.gold,
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 2.5,
-    marginBottom: 17,
-  },
-
-  heroTitle: {
-    color: C.white,
-    fontSize: 40,
-    lineHeight: 48,
-    fontWeight: "700",
-    letterSpacing: -1.6,
-    textAlign: "left",
-  },
-
-  heroTitleAccent: {
-    color: C.lilac,
-  },
-
-  heroDescription: {
-    color: C.muted,
+  welcomeTag: {
+    color: UI.accent,
     fontSize: 14,
-    lineHeight: 22,
-    textAlign: "left",
-    marginTop: 16,
+    fontWeight: "600",
+    letterSpacing: 0.4,
+    textAlign: "center",
   },
-
-  featureLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-start",
-    marginTop: 26,
-    gap: 10,
-    flexWrap: "wrap",
+  heroAppName: {
+    color: UI.ink,
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: "600",
+    letterSpacing: -0.9,
+    textAlign: "center",
   },
-
-  featureText: {
-    color: "#CBD5E1",
-    fontSize: 10,
-    letterSpacing: 0.2,
-  },
-
-  featureDivider: {
-    width: 3,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: C.gold,
-  },
-
-  preferences: {
-    flex: 1,
-    paddingTop: 32,
-  },
-
-  sceneHeading: {
-    marginBottom: 34,
-  },
-
-  sceneTitle: {
-    color: C.white,
-    fontSize: 36,
-    lineHeight: 44,
-    fontWeight: "700",
-    letterSpacing: -1.5,
-  },
-
-  sceneDescription: {
-    color: C.muted,
-    fontSize: 14,
-    lineHeight: 22,
-    marginTop: 13,
+  subtitleCenter: {
+    color: UI.sub,
+    fontSize: 15.5,
+    lineHeight: 22.5,
+    textAlign: "center",
     maxWidth: 310,
+    marginTop: 2,
   },
-
-  preferenceGroup: {
-    marginBottom: 30,
+  title: {
+    color: UI.ink,
+    fontSize: 38,
+    lineHeight: 44,
+    fontWeight: "600",
+    letterSpacing: -1.1,
   },
-
-  groupHeading: {
+  subtitle: {
+    color: UI.sub,
+    fontSize: 15.5,
+    lineHeight: 23,
+  },
+  previewCard: {
+    borderRadius: RADIUS.lg,
+    padding: 16,
+    gap: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  previewCardDark: {
+    backgroundColor: "rgba(138,167,255,0.08)",
+    borderColor: "rgba(138,167,255,0.26)",
+  },
+  previewCardLight: {
+    backgroundColor: "#E9EEF6",
+    borderColor: "rgba(255,255,255,0.85)",
+  },
+  previewTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  previewCity: {
+    color: UI.ink,
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  previewSub: {
+    color: UI.sub,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  previewBottom: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+  },
+  previewTemp: {
+    color: UI.ink,
+    fontSize: 40,
+    lineHeight: 44,
+    fontWeight: "600",
+    letterSpacing: -1.2,
+    fontVariant: ["tabular-nums"],
+  },
+  previewFeels: {
+    color: UI.ink,
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  previewMeta: {
+    color: UI.sub,
+    fontSize: 13,
+    marginTop: 2,
+    fontVariant: ["tabular-nums"],
+  },
+  previewTextDark: {
+    color: "#0C1322",
+  },
+  previewSubDark: {
+    color: "rgba(12,19,34,0.72)",
+  },
+  table: {
+    marginTop: 6,
+    borderRadius: RADIUS.lg,
+    backgroundColor: UI.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: UI.line,
+  },
+  tableRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 13,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
   },
-
-  groupTitle: {
-    color: C.white,
+  tableDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: UI.line,
+  },
+  tableLabel: {
+    color: UI.sub,
+    fontSize: 14,
+  },
+  tableValue: {
+    color: UI.ink,
+    fontSize: 14.5,
+    fontWeight: "500",
+  },
+  section: {
+    marginTop: 4,
+    gap: 8,
+  },
+  sectionTitle: {
+    color: UI.sub,
+    fontSize: 13.5,
+    fontWeight: "500",
+  },
+  choiceGrid: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  choiceTile: {
+    flex: 1,
+    minHeight: 96,
+    padding: 14,
+    borderRadius: RADIUS.lg,
+    backgroundColor: UI.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: UI.line,
+    justifyContent: "space-between",
+  },
+  choiceTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  choiceSymbol: {
+    color: UI.ink,
+    fontSize: 19,
+    fontWeight: "700",
+  },
+  radioDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.28)",
+  },
+  choiceTitle: {
+    color: UI.sub,
     fontSize: 15,
     fontWeight: "600",
   },
-
-  groupHint: {
-    color: C.muted,
-    fontSize: 10,
-    letterSpacing: 1,
-  },
-
-  selectionRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
-
-  selectionCard: {
-    flex: 1,
-    minHeight: 135,
-    backgroundColor: GLASS,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: GLASS_BORDER,
-    borderRadius: RADIUS.lg,
-    padding: 17,
-    justifyContent: "space-between",
-  },
-
-  selectionCardActive: {
-    backgroundColor: "rgba(124,108,240,0.16)",
-    borderColor: C.primary,
-    borderWidth: 1,
-  },
-
-  selectionTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-
-  selectionSymbol: {
-    color: C.white,
-    fontSize: 34,
-    fontWeight: "600",
-    letterSpacing: -1,
-  },
-
-  selectionTitle: {
-    color: C.white,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-
-  selectionSubtitle: {
-    color: C.muted,
-    fontSize: 11,
-    marginTop: 4,
-  },
-
-  selectionRadio: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: "#4A4A66",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  selectionRadioActive: {
-    borderColor: C.primary,
-    backgroundColor: C.primary,
-  },
-
-  selectionRadioDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#FFFFFF",
-  },
-
-  themeSelection: {
-    flex: 1,
-    backgroundColor: GLASS,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: GLASS_BORDER,
-    borderRadius: RADIUS.lg,
-    padding: 11,
-  },
-
-  themeSelectionActive: {
-    borderColor: C.primary,
-    borderWidth: 1,
-    backgroundColor: "rgba(124,108,240,0.14)",
-  },
-
-  themePreview: {
-    height: 105,
-    borderRadius: 13,
-    padding: 8,
-    gap: 7,
-  },
-
-  themePreviewTop: {
-    height: 54,
-    borderRadius: 8,
-    padding: 8,
-    justifyContent: "space-between",
-  },
-
-  themePreviewSun: {
-    width: 15,
-    height: 15,
-    borderRadius: 8,
-  },
-
-  themePreviewLine: {
-    width: "65%",
-    height: 4,
-    borderRadius: 2,
-  },
-
-  themePreviewBottom: {
-    flexDirection: "row",
-    gap: 6,
-    flex: 1,
-  },
-
-  themePreviewSmall: {
-    flex: 1,
-    borderRadius: 5,
-  },
-
-  themeSelectionFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingTop: 12,
-    paddingHorizontal: 4,
-  },
-
-  preferenceNote: {
-    color: C.muted,
-    fontSize: 11,
-    lineHeight: 18,
+  choiceHint: {
+    color: UI.sub,
+    fontSize: 13,
     marginTop: 2,
+    fontVariant: ["tabular-nums"],
   },
-
-  locationScene: {
-    flex: 1,
-    paddingTop: 18,
-  },
-
-  locationArtwork: {
-    height: 205,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 15,
-  },
-
-  locationOrbitOne: {
-    position: "absolute",
-    width: 190,
-    height: 190,
-    borderRadius: 95,
-    borderWidth: 1,
-    borderColor: "rgba(169,155,255,0.16)",
-  },
-
-  locationOrbitTwo: {
-    position: "absolute",
-    width: 135,
-    height: 135,
-    borderRadius: 68,
-    borderWidth: 1,
-    borderColor: "rgba(245,196,81,0.25)",
-  },
-
-  locationCore: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: C.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    ...ELEVATION.glow,
-  },
-
-  locationPin: {
-    color: C.white,
-    fontSize: 47,
-    fontWeight: "300",
-  },
-
-  locationPulseDot: {
-    position: "absolute",
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: C.gold,
-    top: 34,
-    right: 85,
-  },
-
-  locationInfo: {
+  radarStage: {
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    padding: 18,
-    backgroundColor: GLASS,
+    marginTop: 6,
+    padding: 16,
+    borderRadius: RADIUS.lg,
+    backgroundColor: UI.card,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: GLASS_BORDER,
-    borderRadius: RADIUS.lg,
+    borderColor: UI.line,
   },
-
-  locationInfoIcon: {
-    color: C.gold,
-    fontSize: 31,
+  radarStageActive: {
+    backgroundColor: "rgba(52,211,153,0.08)",
+    borderColor: "rgba(52,211,153,0.4)",
   },
-
-  locationInfoTitle: {
-    color: C.white,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-
-  locationInfoDescription: {
-    color: C.muted,
-    fontSize: 11,
-    lineHeight: 18,
-    marginTop: 4,
-  },
-
-  verifiedCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 15,
-    padding: 18,
-    borderRadius: RADIUS.lg,
-    backgroundColor: "rgba(6,78,59,0.22)",
-    borderWidth: 1,
-    borderColor: "rgba(52,211,153,0.35)",
-  },
-
-  verifiedIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: "rgba(52,211,153,0.15)",
+  radarVisual: {
+    width: 52,
+    height: 52,
     alignItems: "center",
     justifyContent: "center",
   },
-
-  verifiedCheck: {
-    color: C.green,
-    fontSize: 25,
+  radarPing: {
+    position: "absolute",
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1.5,
+  },
+  radarCore: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: UI.accentTint,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: UI.accent,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radarCoreActive: {
+    backgroundColor: UI.ok,
+    borderColor: UI.ok,
+  },
+  radarTag: {
+    fontSize: 12,
     fontWeight: "700",
+    letterSpacing: 0.8,
   },
-
-  verifiedLabel: {
-    color: C.green,
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 1.4,
+  locationTitle: {
+    color: UI.ink,
+    fontSize: 16.5,
+    fontWeight: "600",
+    lineHeight: 22,
+    marginTop: 2,
   },
-
-  verifiedName: {
-    color: C.white,
-    fontSize: 18,
-    fontWeight: "700",
-    marginTop: 5,
+  locationCoords: {
+    color: UI.sub,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 3,
+    fontVariant: ["tabular-nums"],
   },
-
-  verifiedCoordinates: {
-    color: C.muted,
-    fontSize: 10,
-    marginTop: 5,
+  changeBtn: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: RADIUS.full,
+    backgroundColor: UI.cardActive,
   },
-
-  messageContainer: {
+  changeBtnText: {
+    color: UI.ink,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  statusRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginTop: 16,
-    paddingHorizontal: 3,
+    gap: 8,
   },
-
-  messageDot: {
+  statusDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
   },
-
-  messageText: {
-    color: C.muted,
-    fontSize: 12,
-    lineHeight: 19,
+  statusText: {
+    color: UI.sub,
+    fontSize: 14,
     flex: 1,
   },
-
-  retryLocation: {
-    alignSelf: "center",
-    padding: 15,
-  },
-
-  retryLocationText: {
-    color: C.lilac,
-    fontSize: 12,
-    fontWeight: "600",
-  },
-
   footer: {
-    paddingHorizontal: 28,
-    paddingTop: 15,
-    paddingBottom: 20,
-    gap: 11,
-    backgroundColor: "rgba(12,12,20,0.97)",
+    paddingHorizontal: SPACING.lg,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === "ios" ? 30 : 20,
+    gap: 10,
   },
-
-  // Görseldeki mor "Continue" butonu
-  primaryButton: {
-    minHeight: 54,
-    borderRadius: RADIUS.sm,
-    backgroundColor: C.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 22,
-    gap: 13,
-    shadowColor: C.primary,
-    shadowOpacity: 0.35,
-    shadowRadius: 18,
-    elevation: 6,
-  },
-
-  primaryButtonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "700",
-    letterSpacing: 0.1,
-  },
-
-  primaryButtonIcon: {
-    color: "#FFFFFF",
-    fontSize: 19,
-    fontWeight: "600",
-  },
-
-  secondaryButton: {
-    minHeight: 50,
-    borderRadius: RADIUS.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: GLASS_BORDER,
-    backgroundColor: GLASS,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 15,
-  },
-
-  secondaryButtonText: {
-    color: "#E4E0FF",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-
-  footerActions: {
+  footerRow: {
     flexDirection: "row",
     gap: 10,
   },
-
+  btn: {
+    minHeight: 52,
+    borderRadius: RADIUS.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 18,
+  },
+  btnPrimary: {
+    backgroundColor: UI.ink,
+  },
+  btnSecondary: {
+    backgroundColor: UI.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: UI.line,
+  },
+  btnPrimaryText: {
+    color: UI.onLight,
+    fontSize: 15.5,
+    fontWeight: "600",
+  },
+  btnSecondaryText: {
+    color: UI.ink,
+    fontSize: 14.5,
+    fontWeight: "500",
+  },
   backLink: {
     alignItems: "center",
     paddingVertical: 8,
   },
-
   backLinkText: {
-    color: C.muted,
-    fontSize: 12,
+    color: UI.sub,
+    fontSize: 14,
   },
-
-  footerCaption: {
-    color: "#4A4A66",
+  modalScreen: {
+    flex: 1,
+    backgroundColor: UI.canvas,
+    paddingTop: Platform.OS === "ios" ? 20 : 24,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: 12,
+  },
+  modalClose: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: UI.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: UI.line,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalTitle: {
+    color: UI.ink,
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  modalSearchWrap: {
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: 12,
+  },
+  modalSearchBox: {
+    height: 48,
+    borderRadius: RADIUS.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: UI.line,
+    backgroundColor: UI.card,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  modalInput: {
+    flex: 1,
+    color: UI.ink,
+    fontSize: 15.5,
+    paddingVertical: 0,
+  },
+  modalList: {
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: 32,
+    gap: 8,
+  },
+  modalRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderRadius: RADIUS.lg,
+    backgroundColor: UI.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: UI.line,
+  },
+  modalRowActive: {
+    backgroundColor: UI.cardActive,
+    borderColor: UI.lineActive,
+  },
+  modalRowTitle: {
+    color: UI.ink,
+    fontSize: 15.5,
+    fontWeight: "500",
+  },
+  modalRowSub: {
+    color: UI.sub,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  modalEmpty: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    gap: 6,
+  },
+  modalEmptyTitle: {
+    color: UI.ink,
+    fontSize: 17,
+    fontWeight: "600",
+  },
+  modalEmptyCopy: {
+    color: UI.sub,
+    fontSize: 14,
     textAlign: "center",
-    fontSize: 9,
-    letterSpacing: 2.2,
-    marginTop: 5,
   },
 });

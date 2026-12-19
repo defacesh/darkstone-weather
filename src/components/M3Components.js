@@ -37,7 +37,6 @@ export const ELEVATION = {
     shadowOpacity: 0.35,
     shadowRadius: 20,
   },
-  // Ay / buton çevresindeki mor ışıma
   glow: {
     elevation: 8,
     shadowColor: "#7DD3C7",
@@ -45,7 +44,6 @@ export const ELEVATION = {
     shadowOpacity: 0.55,
     shadowRadius: 32,
   },
-  // Güneş çevresindeki sıcak sarı ışıma
   glowWarm: {
     elevation: 8,
     shadowColor: "#FCD97A",
@@ -88,39 +86,46 @@ export const TYPOGRAPHY = {
 
   titleLarge: {
     fontFamily: "Outfit_600SemiBold",
-    fontSize: 18,
-    lineHeight: 26,
+    fontSize: 19,
+    lineHeight: 27,
   },
 
   titleMedium: {
     fontFamily: "Outfit_600SemiBold",
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 17,
+    lineHeight: 25,
   },
 
   bodyLarge: {
     fontFamily: "Outfit_500Medium",
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 16.5,
+    lineHeight: 25,
   },
 
   bodyMedium: {
     fontFamily: "Outfit_400Regular",
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 15,
+    lineHeight: 22.5,
   },
 
   bodySmall: {
     fontFamily: "Outfit_400Regular",
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 13.5,
+    lineHeight: 20,
+  },
+
+  labelLarge: {
+    fontFamily: "Outfit_600SemiBold",
+    fontSize: 14.5,
+    lineHeight: 20,
+    letterSpacing: 0.3,
   },
 
   labelMedium: {
     fontFamily: "Outfit_600SemiBold",
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.4,
+    fontSize: 13.5,
+    lineHeight: 19,
+    letterSpacing: 0.35,
   },
 };
 
@@ -128,48 +133,49 @@ export const LIGHT_THEME = {
   mode: "light",
 
   colors: {
-    primary: "#4FAFA3",
-    onPrimary: "#FFFFFF",
-    primaryContainer: "#D9F3EE",
-    onPrimaryContainer: "#1E1659",
+    primary: "#3D968A",
+    onPrimary: "#F3F8F7",
+    primaryContainer: "#D2EAE5",
+    onPrimaryContainer: "#182436",
 
-    secondary: "#9FDAD1",
-    onSecondary: "#FFFFFF",
-    secondaryContainer: "#EAF6F3",
-    onSecondaryContainer: "#1C3A36",
+    secondary: "#6EA9A0",
+    onSecondary: "#F3F8F7",
+    secondaryContainer: "#DFECEA",
+    onSecondaryContainer: "#1A2E2B",
 
-    tertiary: "#E0A91F",
-    onTertiary: "#2E2000",
-    tertiaryContainer: "#FEF3C7",
-    onTertiaryContainer: "#5C4300",
+    tertiary: "#C98E16",
+    onTertiary: "#261B00",
+    tertiaryContainer: "#EFE3C2",
+    onTertiaryContainer: "#4E3800",
 
-    error: "#DC2626",
-    onError: "#FFFFFF",
-    errorContainer: "#FEE2E2",
+    error: "#C93B3B",
+    onError: "#FAF4F4",
+    errorContainer: "#F2D7D7",
 
-    background: "#F6F5FC",
-    surface: "#FFFFFF",
-    surfaceVariant: "#EFEEF8",
-    surfaceContainer: "#E6E4F4",
+    // Saf beyaz yerine lavanta-taş kırık zeminler
+    background: "#EAE8F2",
+    surface: "#F2F1F7",
+    surfaceVariant: "#E2E0EC",
+    surfaceContainer: "#D8D5E4",
 
     textPrimary: "#1A1740",
-    textSecondary: "#6B6B88",
+    textSecondary: "#5A5A78",
 
-    outline: "#A5A3C2",
-    outlineVariant: "#E1DFF0",
+    outline: "#9B98B8",
+    outlineVariant: "#D2CFE4",
 
-    border: "#E1DFF0",
-    muted: "#6B6B88",
-    accentText: "#4FAFA3",
+    border: "#D2CFE4",
+    muted: "#5A5A78",
+    accentText: "#338479",
 
-    accentCoral: "#FB7185",
+    accentCoral: "#D9566B",
     atmosphericViolet: "#7DD3C7",
 
-    gradientStart: "#DCEFEA",
-    gradientEnd: "#F6F5FC",
-    gold: "#E0A91F",
-    sun: "#F5C451",
-    moon: "#9FDAD1",
+    gradientStart: "#D7E6E4",
+    gradientEnd: "#EAE8F2",
+    gold: "#C98E16",
+    sun: "#E8B84B",
+    moon: "#8CC4BC",
 
     overlay: "rgba(26, 23, 64, 0.35)",
     shadow: "#1A1740",
@@ -180,19 +186,16 @@ export const DARK_THEME = {
   mode: "dark",
 
   colors: {
-    // Mor ana renk (buton, aktif öğeler, zaman çizgisi)
     primary: "#7DD3C7",
-    onPrimary: "#FFFFFF",
+    onPrimary: "#0A1B19",
     primaryContainer: "#1C3A36",
     onPrimaryContainer: "#E4E0FF",
 
-    // Açık mor (ay ışıması, ikincil vurgular)
     secondary: "#B7E7DF",
     onSecondary: "#0F2A27",
     secondaryContainer: "#24504A",
     onSecondaryContainer: "#E4E0FF",
 
-    // Altın sarısı (ikonlar, güneş, elmas ikonu)
     tertiary: "#F5C451",
     onTertiary: "#2E2000",
     tertiaryContainer: "#4A3D18",
@@ -208,13 +211,13 @@ export const DARK_THEME = {
     surfaceContainer: "#23233A",
 
     textPrimary: "#FFFFFF",
-    textSecondary: "#9B9BB4",
+    textSecondary: "#B4B4CC",
 
     outline: "#4A4A66",
     outlineVariant: "#2A2A40",
 
     border: "rgba(169, 155, 255, 0.16)",
-    muted: "#9B9BB4",
+    muted: "#B4B4CC",
     accentText: "#B7E7DF",
 
     accentCoral: "#FB7185",
@@ -231,7 +234,6 @@ export const DARK_THEME = {
   },
 };
 
-// Cam yüzey katmanları: tüm kartlar aynı dili konuşsun
 export const GLASS = {
   fill: "rgba(255,255,255,0.06)",
   fillStrong: "rgba(255,255,255,0.12)",
@@ -242,7 +244,6 @@ export const GLASS = {
   track: "rgba(255,255,255,0.14)",
 };
 
-// Sıcaklık çubuğu: soğuk mavi → lila → altın → sıcak mercan
 export const TEMPERATURE_GRADIENT = [
   "#6CB6FF",
   "#B7E7DF",
@@ -250,7 +251,6 @@ export const TEMPERATURE_GRADIENT = [
   "#FF9B6A",
 ];
 
-// Üstte renkli ışıma, altta koyu zemine geçiş
 export const WEATHER_ATMOSPHERE = {
   sunny: {
     start: "#3A2F1A",
@@ -314,7 +314,6 @@ export const COMPONENTS = {
     elevation: ELEVATION.none,
   },
 
-  // Görseldeki buton: yumuşak köşeli dikdörtgen
   button: {
     height: 54,
     radius: RADIUS.sm,
@@ -322,7 +321,7 @@ export const COMPONENTS = {
   },
 
   chip: {
-    height: 36,
+    height: 40,
     radius: RADIUS.full,
     horizontalPadding: SPACING.md,
   },
@@ -347,7 +346,6 @@ export const COMPONENTS = {
     padding: SPACING.lg,
   },
 
-  // Zaman çizgisi (Today / Day 2 / Day 3)
   timeline: {
     dotSize: 10,
     lineWidth: 2,
@@ -355,15 +353,12 @@ export const COMPONENTS = {
   },
 };
 
-// Aktif tema seçimi
 export const THEME = DARK_THEME;
 
-// Tema değiştirmek için:
 export const getTheme = (mode = "dark") => {
   return mode === "light" ? LIGHT_THEME : DARK_THEME;
 };
 
-// Güvenli atmosfer seçimi
 export const getWeatherAtmosphere = (condition = "cloudy") => {
   return WEATHER_ATMOSPHERE[condition] || WEATHER_ATMOSPHERE.cloudy;
 };

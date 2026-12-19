@@ -1,17 +1,6 @@
-import React, {
-  useEffect,
-  useState,
-} from "react";
-
-import {
-  View,
-  Text,
-  StyleSheet,
-  Animated,
-  Easing,
-} from "react-native";
-
-import { LinearGradient } from "expo-linear-gradient";
+import React, { useEffect, useMemo, useRef } from "react";
+import { View, Text, StyleSheet, Animated, Easing } from "react-native";
+import LinearGradient from "./SafeGradient";
 
 import { DARK_THEME, RADIUS, SPACING, GLASS } from "../utils/theme";
 import AppLogo from "./AppLogo";
@@ -28,31 +17,27 @@ export default function OnboardingStep({
   footer,
 }) {
   const safeTotalSteps = Math.max(1, totalSteps);
-  const safeStepIndex = Math.max(
-    0,
-    Math.min(stepIndex, safeTotalSteps - 1)
-  );
+  const safeStepIndex = Math.max(0, Math.min(stepIndex, safeTotalSteps - 1));
 
-  const [progressAnimations] = useState(() => []);
-
-  const [contentOpacity] = useState(() => new Animated.Value(0));
-  const [contentTranslate] = useState(() => new Animated.Value(16));
-
-  while (progressAnimations.length < safeTotalSteps) {
-    progressAnimations.push(new Animated.Value(0));
+  // Adım sayısı değiştiğinde ref dizisini güvenli şekilde yeniden oluştur
+  const progressRefs = useRef([]);
+  if (progressRefs.current.length !== safeTotalSteps) {
+    progressRefs.current = Array.from(
+      { length: safeTotalSteps },
+      (_, i) => progressRefs.current[i] || new Animated.Value(0)
+    );
   }
 
-  if (progressAnimations.length > safeTotalSteps) {
-    progressAnimations.splice(safeTotalSteps);
-  }
+  const contentOpacity = useRef(new Animated.Value(0)).current;
+  const contentTranslate = useRef(new Animated.Value(14)).current;
 
   // İlerleme çubukları: tamamlanan adımlar dolu kalır
   useEffect(() => {
-    const animations = progressAnimations.map((animation, index) =>
+    const animations = progressRefs.current.map((animation, index) =>
       Animated.timing(animation, {
         toValue: index <= safeStepIndex ? 1 : 0,
-        duration: 480,
-        delay: index <= safeStepIndex ? index * 70 : 0,
+        duration: 420,
+        delay: index <= safeStepIndex ? index * 65 : 0,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: false,
       })
@@ -62,26 +47,24 @@ export default function OnboardingStep({
     sequence.start();
 
     return () => sequence.stop();
-  }, [safeStepIndex, safeTotalSteps, progressAnimations]);
+  }, [safeStepIndex, safeTotalSteps]);
 
   // İçerik, adım değiştiğinde bir kez yumuşakça gelir
   useEffect(() => {
     contentOpacity.setValue(0);
-    contentTranslate.setValue(16);
+    contentTranslate.setValue(14);
 
     const entrance = Animated.parallel([
       Animated.timing(contentOpacity, {
         toValue: 1,
-        duration: 420,
-        easing: Easing.out(Easing.ease),
+        duration: 340,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-
-      Animated.spring(contentTranslate, {
+      Animated.timing(contentTranslate, {
         toValue: 0,
-        damping: 22,
-        stiffness: 100,
-        mass: 0.85,
+        duration: 380,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]);
@@ -91,8 +74,10 @@ export default function OnboardingStep({
     return () => entrance.stop();
   }, [safeStepIndex, title, contentOpacity, contentTranslate]);
 
-  const badgeText =
-    stepLabel || `${safeStepIndex + 1} / ${safeTotalSteps}`;
+  const badgeText = useMemo(
+    () => stepLabel || `${safeStepIndex + 1} / ${safeTotalSteps}`,
+    [stepLabel, safeStepIndex, safeTotalSteps]
+  );
 
   return (
     <View style={styles.container}>
@@ -153,7 +138,7 @@ export default function OnboardingStep({
             now: safeStepIndex + 1,
           }}
         >
-          {progressAnimations.map((animation, index) => (
+          {progressRefs.current.map((animation, index) => (
             <View key={index} style={styles.progressTrack}>
               <Animated.View
                 style={[
@@ -245,14 +230,14 @@ const styles = StyleSheet.create({
     backgroundColor: GLASS.fill,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: GLASS.border,
-    paddingHorizontal: 13,
+    paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: RADIUS.full,
   },
 
   stepLabel: {
     color: T.secondary,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
@@ -260,20 +245,20 @@ const styles = StyleSheet.create({
   progressRow: {
     flexDirection: "row",
     gap: 7,
-    marginBottom: 44,
+    marginBottom: 40,
   },
 
   progressTrack: {
     flex: 1,
-    height: 4,
-    borderRadius: 2,
+    height: 4.5,
+    borderRadius: 2.5,
     overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.09)",
+    backgroundColor: "rgba(255,255,255,0.10)",
   },
 
   progressFill: {
     height: "100%",
-    borderRadius: 2,
+    borderRadius: 2.5,
     backgroundColor: T.secondary,
   },
 
@@ -281,13 +266,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
 
-  // Altın vurgu çizgisi: ekranın tek sıcak noktası
   headingAccent: {
     width: 32,
     height: 4,
     borderRadius: 2,
     backgroundColor: T.tertiary,
-    marginBottom: 20,
+    marginBottom: 18,
   },
 
   title: {
@@ -296,18 +280,18 @@ const styles = StyleSheet.create({
     lineHeight: 44,
     fontWeight: "800",
     letterSpacing: -1.5,
-    marginBottom: 14,
+    marginBottom: 12,
   },
 
   description: {
     color: T.textSecondary,
     fontSize: 16,
     lineHeight: 25,
-    maxWidth: 330,
+    maxWidth: 340,
   },
 
   body: {
-    marginTop: SPACING.xl - 2,
+    marginTop: SPACING.lg,
   },
 
   footer: {

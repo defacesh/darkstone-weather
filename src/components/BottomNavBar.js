@@ -1,14 +1,14 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
-  Text,
   Pressable,
   StyleSheet,
   Animated,
   Platform,
+  Keyboard,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
+import LinearGradient from "./SafeGradient";
 
 const TABS = [
   { key: "home", icon: "home-outline", activeIcon: "home", label: "Ana Sayfa" },
@@ -23,6 +23,7 @@ const TABS = [
 
 const INNER_PAD = 6;
 const INDICATOR_GAP = 4;
+const NOOP = () => {};
 
 function BottomNavBar({
   active = "home",
@@ -33,32 +34,41 @@ function BottomNavBar({
   isDark = true,
 }) {
   const [layoutWidth, setLayoutWidth] = useState(0);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const hasMeasuredRef = useRef(false);
   const prevIndexRef = useRef(0);
 
-  const activeIndex = useMemo(
-    () => Math.max(0, TABS.findIndex((t) => t.key === active)),
-    [active]
-  );
+  const activeIndex = useMemo(() => {
+    const idx = TABS.findIndex((t) => t.key === active);
+    return idx >= 0 ? idx : 0;
+  }, [active]);
 
   const indicatorX = useRef(new Animated.Value(INNER_PAD)).current;
   const indicatorScaleX = useRef(new Animated.Value(1)).current;
   const indicatorScaleY = useRef(new Animated.Value(1)).current;
-  const barEnter = useRef(new Animated.Value(0)).current;
 
   const innerWidth = Math.max(0, layoutWidth - INNER_PAD * 2);
   const slotWidth = innerWidth > 0 ? innerWidth / TABS.length : 0;
   const indicatorWidth = Math.max(0, slotWidth - INDICATOR_GAP);
 
   useEffect(() => {
-    Animated.spring(barEnter, {
-      toValue: 1,
-      useNativeDriver: true,
-      damping: 22,
-      stiffness: 240,
-      mass: 0.85,
-    }).start();
-  }, [barEnter]);
+    const showEvent =
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent =
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, () => {
+      setKeyboardVisible(true);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardVisible(false);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!slotWidth) return;
@@ -76,7 +86,7 @@ function BottomNavBar({
 
     const distance = Math.abs(activeIndex - prevIndexRef.current);
     prevIndexRef.current = activeIndex;
-    const stretchPeak = distance > 1 ? 1.16 : 1.1;
+    const stretchPeak = distance > 1 ? 1.07 : 1.04;
 
     indicatorX.stopAnimation();
     indicatorScaleX.stopAnimation();
@@ -86,20 +96,20 @@ function BottomNavBar({
       Animated.spring(indicatorX, {
         toValue: targetX,
         useNativeDriver: true,
-        damping: 21,
-        stiffness: 360,
-        mass: 0.62,
+        damping: 26,
+        stiffness: 230,
+        mass: 0.9,
       }),
       Animated.sequence([
         Animated.parallel([
           Animated.timing(indicatorScaleX, {
             toValue: stretchPeak,
-            duration: 95,
+            duration: 130,
             useNativeDriver: true,
           }),
           Animated.timing(indicatorScaleY, {
-            toValue: 0.91,
-            duration: 95,
+            toValue: 0.96,
+            duration: 130,
             useNativeDriver: true,
           }),
         ]),
@@ -107,28 +117,35 @@ function BottomNavBar({
           Animated.spring(indicatorScaleX, {
             toValue: 1,
             useNativeDriver: true,
-            damping: 16,
-            stiffness: 340,
+            damping: 24,
+            stiffness: 220,
+            mass: 0.9,
           }),
           Animated.spring(indicatorScaleY, {
             toValue: 1,
             useNativeDriver: true,
-            damping: 18,
-            stiffness: 380,
+            damping: 24,
+            stiffness: 220,
+            mass: 0.9,
           }),
         ]),
       ]),
     ]).start();
   }, [activeIndex, slotWidth, indicatorX, indicatorScaleX, indicatorScaleY]);
 
-  const handlers = {
-    home: onHome,
-    search: onSearch,
-    settings: onSettings,
-  };
+  const handlers = useMemo(
+    () => ({
+      home: typeof onHome === "function" ? onHome : NOOP,
+      search: typeof onSearch === "function" ? onSearch : NOOP,
+      settings: typeof onSettings === "function" ? onSettings : NOOP,
+    }),
+    [onHome, onSearch, onSettings]
+  );
 
-  const accentColor =
-    theme?.colors?.primary || (isDark ? "#8FD3C7" : "#2F8F84");
+  if (keyboardVisible) {
+    return null;
+  }
+
   const activeColor = isDark ? "#F4FBF9" : "#102122";
   const inactiveColor = isDark
     ? "rgba(218, 236, 233, 0.56)"
@@ -142,24 +159,13 @@ function BottomNavBar({
     ? ["rgba(143, 211, 199, 0.22)", "rgba(143, 211, 199, 0.09)"]
     : ["rgba(47, 143, 132, 0.16)", "rgba(47, 143, 132, 0.06)"];
 
-  const barTranslateY = barEnter.interpolate({
-    inputRange: [0, 1],
-    outputRange: [24, 0],
-  });
-
   return (
-    <Animated.View
-      pointerEvents="box-none"
-      style={[
-        styles.bottomNavWrap,
-        {
-          opacity: barEnter,
-          transform: [{ translateY: barTranslateY }],
-        },
-      ]}
-    >
+    <View pointerEvents="box-none" style={styles.bottomNavWrap}>
       <View
-        onLayout={(e) => setLayoutWidth(e.nativeEvent.layout.width)}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0 && w !== layoutWidth) setLayoutWidth(w);
+        }}
         style={[
           styles.bottomNav,
           {
@@ -223,11 +229,10 @@ function BottomNavBar({
             onPress={handlers[tab.key]}
             activeColor={activeColor}
             inactiveColor={inactiveColor}
-            accentColor={accentColor}
           />
         ))}
       </View>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -237,7 +242,6 @@ const TabButton = memo(function TabButton({
   onPress,
   activeColor,
   inactiveColor,
-  accentColor,
 }) {
   const progress = useRef(new Animated.Value(active ? 1 : 0)).current;
   const pressScale = useRef(new Animated.Value(1)).current;
@@ -247,19 +251,18 @@ const TabButton = memo(function TabButton({
     Animated.spring(progress, {
       toValue: active ? 1 : 0,
       useNativeDriver: true,
-      damping: 19,
-      stiffness: 380,
-      mass: 0.58,
+      damping: 24,
+      stiffness: 240,
+      mass: 0.85,
     }).start();
   }, [active, progress]);
 
   const handlePressIn = () => {
     pressScale.stopAnimation();
-    Animated.spring(pressScale, {
-      toValue: 0.91,
+    Animated.timing(pressScale, {
+      toValue: 0.94,
+      duration: 110,
       useNativeDriver: true,
-      damping: 18,
-      stiffness: 540,
     }).start();
   };
 
@@ -268,30 +271,30 @@ const TabButton = memo(function TabButton({
     Animated.spring(pressScale, {
       toValue: 1,
       useNativeDriver: true,
-      damping: 15,
-      stiffness: 420,
+      damping: 20,
+      stiffness: 280,
+      mass: 0.75,
     }).start();
   };
 
   const iconScale = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.94, 1.1],
+    outputRange: [0.96, 1.08],
   });
 
   const iconLift = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, -2.5],
+    outputRange: [0.5, -1.5],
   });
 
   const labelOpacity = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.76, 1],
+    outputRange: [0.74, 1],
   });
 
-  const barWidth = progress.interpolate({
-    inputRange: [0.35, 1],
-    outputRange: [0.2, 1],
-    extrapolate: "clamp",
+  const labelScale = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.97, 1.02],
   });
 
   return (
@@ -301,7 +304,7 @@ const TabButton = memo(function TabButton({
       onPressOut={handlePressOut}
       accessibilityRole="tab"
       accessibilityLabel={tab.label}
-      accessibilityState={{ selected: !!active }}
+      accessibilityState={{ selected: Boolean(active) }}
       style={styles.navButton}
     >
       <Animated.View
@@ -330,22 +333,12 @@ const TabButton = memo(function TabButton({
               color: active ? activeColor : inactiveColor,
               fontWeight: active ? "600" : "500",
               opacity: labelOpacity,
+              transform: [{ scale: labelScale }],
             },
           ]}
         >
           {tab.label}
         </Animated.Text>
-
-        <Animated.View
-          style={[
-            styles.activeBar,
-            {
-              backgroundColor: accentColor,
-              opacity: progress,
-              transform: [{ scaleX: barWidth }],
-            },
-          ]}
-        />
       </Animated.View>
     </Pressable>
   );
@@ -391,7 +384,7 @@ const styles = StyleSheet.create({
   },
   navButton: {
     flex: 1,
-    minHeight: 56,
+    minHeight: 54,
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
@@ -408,14 +401,8 @@ const styles = StyleSheet.create({
     minHeight: 23,
   },
   navLabel: {
-    fontSize: 10.5,
+    fontSize: 11.5,
     letterSpacing: -0.1,
-    marginTop: 3,
-  },
-  activeBar: {
-    width: 14,
-    height: 2.5,
-    borderRadius: 999,
     marginTop: 3,
   },
 });

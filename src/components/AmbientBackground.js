@@ -1,274 +1,544 @@
-import React, { useMemo } from "react";
-import { View, StyleSheet, Animated } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { getWeatherAtmosphere } from "../utils/theme";
 
-const ATMOSPHERE_MAP = {
-  sunny: "sunny",
-  cloudy: "cloudy",
-  foggy: "foggy",
-  rainy: "rainy",
-  snowy: "snowy",
-  stormy: "stormy",
-};
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  View,
+  StyleSheet,
+  Animated,
+  Easing,
+} from "react-native";
+import LinearGradient from "./SafeGradient";
+
+// ============================================
+// WEATHER
+// ============================================
 
 function resolveAtmosphereKey(weatherCode) {
   if (weatherCode === 0 || weatherCode === 1) return "sunny";
+
   if (weatherCode === 2 || weatherCode === 3) return "cloudy";
+
   if ([45, 48].includes(weatherCode)) return "foggy";
-  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(weatherCode)) {
+
+  if (
+    [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(
+      weatherCode
+    )
+  ) {
     return "rainy";
   }
-  if ([71, 73, 75, 77, 85, 86].includes(weatherCode)) return "snowy";
-  if ([95, 96, 99].includes(weatherCode)) return "stormy";
+
+  if ([71, 73, 75, 77, 85, 86].includes(weatherCode)) {
+    return "snowy";
+  }
+
+  if ([95, 96, 99].includes(weatherCode)) {
+    return "stormy";
+  }
+
   return "cloudy";
 }
 
-const LIGHT_ATMOSPHERE_GRADIENTS = {
-  sunny: ["#FFF0BF", "#DCEEFF"],
-  cloudy: ["#E2E8F2", "#F2F4F8"],
-  rainy: ["#D7E8F7", "#EDF3F8"],
-  stormy: ["#DDD8EE", "#F0EFF6"],
-  snowy: ["#EAF4FF", "#F6FAFF"],
-  foggy: ["#E6EAEE", "#F4F6F8"],
-};
+// ============================================
+// TIME PERIOD
+// ============================================
 
-const STARS = [
-  { top: 70, right: 70, size: 2, opacity: 0.9 },
-  { top: 110, right: 140, size: 1.5, opacity: 0.7 },
-  { top: 95, left: 60, size: 2.5, opacity: 0.8 },
-  { top: 150, left: 110, size: 1.5, opacity: 0.6 },
-  { top: 180, right: 40, size: 2, opacity: 0.75 },
-  { top: 55, left: 150, size: 1.5, opacity: 0.65 },
-  { top: 210, left: 45, size: 2, opacity: 0.55 },
-  { top: 130, right: 200, size: 1.5, opacity: 0.5 },
-  { top: 38, left: 240, size: 1.5, opacity: 0.55 },
-];
+function getTimePeriod(hour) {
+  if (hour >= 5 && hour < 9) return "dawn";
+  if (hour >= 9 && hour < 17) return "day";
+  if (hour >= 17 && hour < 20) return "sunset";
+  if (hour >= 20 && hour < 22) return "evening";
+
+  return "night";
+}
+
+// ============================================
+// TEMPERATURE
+// ============================================
+
+function getTemperatureFactor(temperature) {
+  if (temperature <= 0) return -35;
+  if (temperature <= 10) return -22;
+  if (temperature <= 20) return -8;
+  if (temperature <= 25) return 5;
+  if (temperature <= 30) return 18;
+
+  return 30;
+}
+
+// ============================================
+// COLOR UTILITIES
+// ============================================
+
+function hslToHex(h, s, l) {
+  h = ((h % 360) + 360) % 360;
+  s /= 100;
+  l /= 100;
+
+  const k = (n) => (n + h / 30) % 12;
+
+  const a = s * Math.min(l, 1 - l);
+
+  const f = (n) =>
+    Math.round(
+      255 *
+        (l -
+          a *
+            Math.max(
+              -1,
+              Math.min(k(n) - 3, 9 - k(n), 1)
+            ))
+    );
+
+  return (
+    "#" +
+    [f(0), f(8), f(4)]
+      .map((x) => x.toString(16).padStart(2, "0"))
+      .join("")
+  );
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+// ============================================
+// ATMOSPHERE COLOR ENGINE
+// ============================================
+
+function createAtmospherePalette({
+  weather,
+  temperature,
+  timePeriod,
+  isDark,
+  variation = 0,
+}) {
+  const weatherHue = {
+    sunny: 35,
+    cloudy: 215,
+    rainy: 210,
+    stormy: 265,
+    snowy: 195,
+    foggy: 225,
+  };
+
+  const timeHue = {
+    dawn: 15,
+    day: 195,
+    sunset: 12,
+    evening: 235,
+    night: 255,
+  };
+
+  const weatherSaturation = {
+    sunny: 68,
+    cloudy: 30,
+    rainy: 42,
+    stormy: 48,
+    snowy: 25,
+    foggy: 16,
+  };
+
+  const baseHue = weatherHue[weather] ?? 215;
+  const periodHue = timeHue[timePeriod] ?? 195;
+
+  const temperatureShift = getTemperatureFactor(temperature);
+
+  // Weather, time and temperature are combined.
+  const hue =
+    baseHue * 0.55 +
+    periodHue * 0.45 +
+    temperatureShift +
+    variation;
+
+  const saturation =
+    (weatherSaturation[weather] ?? 35) +
+    (temperature > 25 ? 8 : 0) +
+    variation * 0.15;
+
+  let topLightness;
+  let middleLightness;
+  let bottomLightness;
+
+  if (isDark) {
+    topLightness = 13;
+    middleLightness = 9;
+    bottomLightness = 5;
+  } else {
+    topLightness = 91;
+    middleLightness = 96;
+    bottomLightness = 99;
+  }
+
+  // Weather-specific adjustments.
+  if (weather === "sunny") {
+    topLightness += isDark ? 3 : 2;
+  }
+
+  if (weather === "stormy") {
+    topLightness -= isDark ? 4 : 3;
+  }
+
+  if (weather === "snowy") {
+    saturation -= 10;
+  }
+
+  if (weather === "foggy") {
+    saturation -= 8;
+  }
+
+  // Time-specific adjustments.
+  if (timePeriod === "sunset" || timePeriod === "dawn") {
+    saturation += 8;
+  }
+
+  if (timePeriod === "night") {
+    topLightness -= isDark ? 1 : 0;
+  }
+
+  // Slight variations create different atmospheres.
+  topLightness += variation * 0.08;
+  middleLightness += variation * 0.04;
+
+  const top = hslToHex(
+    hue,
+    clamp(saturation, 5, 90),
+    clamp(topLightness, 3, 98)
+  );
+
+  const middle = hslToHex(
+    hue + 12,
+    clamp(saturation - 8, 5, 90),
+    clamp(middleLightness, 3, 99)
+  );
+
+  const bottom = hslToHex(
+    hue + 22,
+    clamp(saturation - 15, 5, 90),
+    clamp(bottomLightness, 3, 100)
+  );
+
+  return [top, middle, bottom];
+}
+
+// ============================================
+// ATMOSPHERIC VEIL
+// ============================================
+
+function getVeilColors(timePeriod, weather, isDark) {
+  const timeVeils = {
+    dawn: [
+      "rgba(255,160,120,0.16)",
+      "rgba(255,255,255,0)",
+      "rgba(180,130,220,0.08)",
+    ],
+    day: [
+      "rgba(130,210,255,0.12)",
+      "rgba(255,255,255,0)",
+      "rgba(255,220,140,0.07)",
+    ],
+    sunset: [
+      "rgba(255,120,80,0.18)",
+      "rgba(255,255,255,0)",
+      "rgba(160,100,210,0.12)",
+    ],
+    evening: [
+      "rgba(100,140,220,0.12)",
+      "rgba(0,0,0,0)",
+      "rgba(120,180,190,0.06)",
+    ],
+    night: [
+      "rgba(80,160,190,0.09)",
+      "rgba(0,0,0,0)",
+      "rgba(110,120,210,0.08)",
+    ],
+  };
+
+  const weatherOpacity = {
+    sunny: 1,
+    cloudy: 0.8,
+    rainy: 0.7,
+    stormy: 0.5,
+    snowy: 0.9,
+    foggy: 0.6,
+  };
+
+  const opacity = weatherOpacity[weather] ?? 0.8;
+
+  return (timeVeils[timePeriod] ?? timeVeils.day).map((color) => {
+    if (color === "rgba(255,255,255,0)" ||
+        color === "rgba(0,0,0,0)") {
+      return color;
+    }
+
+    const match = color.match(/rgba\([^)]*?0\.(\d+)\)/);
+    const alpha = match ? Number(`0.${match[1]}`) : 0.1;
+
+    return color.replace(/0\.\d+\)/, `${(alpha * opacity).toFixed(3)})`);
+  });
+}
+
+// ============================================
+// MAIN COMPONENT
+// ============================================
 
 export default function AmbientBackground({
   theme,
   weatherCode = null,
+  temperature = 20,
   dynamicAtmosphere = true,
   isNight = false,
-  scrollY,
+  hour,
+  seed,
 }) {
   const isDark = theme?.mode !== "light";
-  const c = theme?.colors || {};
-  const bgColor = c.background || "#0A0F18";
-  const nightCutoutColor = isDark ? "#122628" : "#DCE4F3";
 
-  const atmosphereKey = useMemo(() => {
-    if (!dynamicAtmosphere) return null;
-    if (isNight) return "night";
-    if (weatherCode === null || weatherCode === undefined) return null;
+  const backgroundColor =
+    theme?.colors?.background ||
+    (isDark ? "#080E16" : "#F6F5FC");
+
+  const resolvedHour = Number.isFinite(hour)
+    ? hour
+    : new Date().getHours();
+
+  const timePeriod = getTimePeriod(resolvedHour);
+
+  const weatherKey = useMemo(() => {
+    if (
+      !dynamicAtmosphere ||
+      weatherCode === null ||
+      weatherCode === undefined
+    ) {
+      return "cloudy";
+    }
+
     return resolveAtmosphereKey(weatherCode);
-  }, [dynamicAtmosphere, weatherCode, isNight]);
+  }, [dynamicAtmosphere, weatherCode]);
 
-  const atmosphere = useMemo(() => {
-    if (!atmosphereKey) return null;
-    return getWeatherAtmosphere(atmosphereKey);
-  }, [atmosphereKey]);
+  const safeTemperature = Number.isFinite(temperature)
+    ? temperature
+    : 20;
 
-  const gradientColors = useMemo(() => {
-    if (isDark) {
-      if (isNight) return ["#163A3D", nightCutoutColor, bgColor];
-      if (atmosphere) return [atmosphere.start, atmosphere.end, bgColor];
-      return [c.gradientStart || "#18302D", "#101A1A", bgColor];
-    }
+  const isActuallyDark = isNight || timePeriod === "night" ||
+    timePeriod === "evening";
 
-    const endColor = c.gradientEnd || "#F6F5FC";
-    if (isNight) return ["#D7DFF2", "#EDF1F8", endColor];
-    if (atmosphereKey && LIGHT_ATMOSPHERE_GRADIENTS[atmosphereKey]) {
-      return [...LIGHT_ATMOSPHERE_GRADIENTS[atmosphereKey], endColor];
-    }
-    const startColor = c.gradientStart || "#E6E2FF";
-    return [startColor, endColor, endColor];
-  }, [
-    isDark,
-    isNight,
-    nightCutoutColor,
-    atmosphere,
-    atmosphereKey,
-    bgColor,
-    c.gradientStart,
-    c.gradientEnd,
-  ]);
+  const [variation, setVariation] = useState(
+    () => Number.isFinite(seed) ? seed % 360 : Math.random() * 360
+  );
+
+  const [currentColors, setCurrentColors] = useState(() =>
+    dynamicAtmosphere
+      ? createAtmospherePalette({
+          weather: weatherKey,
+          temperature: safeTemperature,
+          timePeriod,
+          isDark: isDark || isActuallyDark,
+          variation: Number.isFinite(seed) ? seed % 360 : 0,
+        })
+      : [
+          theme?.colors?.gradientStart || "#18302D",
+          theme?.colors?.gradientEnd || "#101A1A",
+          backgroundColor,
+        ]
+  );
+
+  const [nextColors, setNextColors] = useState(currentColors);
+
+  const fade = useRef(new Animated.Value(0)).current;
+  const animationRef = useRef(null);
+
+  const variationRef = useRef(variation);
 
   const veilColors = useMemo(() => {
-    if (isDark) {
-      if (isNight) {
-        return [
-          "rgba(120,220,200,0.07)",
-          "rgba(5,12,12,0.0)",
-          "rgba(170,220,210,0.04)",
+    if (!dynamicAtmosphere) {
+      return isDark
+        ? [
+            "rgba(120,210,190,0.05)",
+            "rgba(0,0,0,0)",
+            "rgba(120,210,190,0.03)",
+          ]
+        : [
+            "rgba(120,170,255,0.06)",
+            "rgba(255,255,255,0)",
+            "rgba(255,210,120,0.04)",
+          ];
+    }
+
+    return getVeilColors(
+      timePeriod,
+      weatherKey,
+      isDark
+    );
+  }, [dynamicAtmosphere, timePeriod, weatherKey, isDark]);
+
+  // ============================================
+  // UPDATE PALETTE WHEN WEATHER / TIME CHANGES
+  // ============================================
+
+  useEffect(() => {
+    const nextVariation = Number.isFinite(seed)
+      ? seed % 360
+      : Math.random() * 360;
+
+    variationRef.current = nextVariation;
+
+    const palette = dynamicAtmosphere
+      ? createAtmospherePalette({
+          weather: weatherKey,
+          temperature: safeTemperature,
+          timePeriod,
+          isDark: isDark || isActuallyDark,
+          variation: nextVariation,
+        })
+      : [
+          theme?.colors?.gradientStart || "#18302D",
+          theme?.colors?.gradientEnd || "#101A1A",
+          backgroundColor,
         ];
+
+    animationRef.current?.stop();
+
+    fade.stopAnimation();
+    fade.setValue(0);
+
+    setNextColors(palette);
+
+    animationRef.current = Animated.timing(fade, {
+      toValue: 1,
+      duration: 4500,
+      easing: Easing.inOut(Easing.ease),
+      useNativeDriver: true,
+    });
+
+    animationRef.current.start(({ finished }) => {
+      if (finished) {
+        setCurrentColors(palette);
+        fade.setValue(0);
       }
-      return [
-        "rgba(255,220,140,0.07)",
-        "rgba(10,18,18,0.0)",
-        "rgba(120,210,190,0.05)",
-      ];
-    }
-    if (isNight) {
-      return [
-        "rgba(120,140,190,0.10)",
-        "rgba(255,255,255,0.0)",
-        "rgba(160,180,220,0.08)",
-      ];
-    }
-    return [
-      "rgba(255,210,120,0.12)",
-      "rgba(255,255,255,0.0)",
-      "rgba(120,170,255,0.08)",
-    ];
-  }, [isDark, isNight]);
+    });
 
-  const celestialOpacity = scrollY
-    ? scrollY.interpolate({
-        inputRange: [0, 80, 160],
-        outputRange: [1, 0.35, 0],
-        extrapolate: "clamp",
-      })
-    : 1;
+    setVariation(nextVariation);
 
-  const celestialTranslateY = scrollY
-    ? scrollY.interpolate({
-        inputRange: [0, 160],
-        outputRange: [0, -40],
-        extrapolate: "clamp",
-      })
-    : 0;
+    return () => {
+      animationRef.current?.stop();
+    };
+  }, [
+    weatherKey,
+    safeTemperature,
+    timePeriod,
+    isDark,
+    isActuallyDark,
+    dynamicAtmosphere,
+    seed,
+    backgroundColor,
+    theme?.colors?.gradientStart,
+    theme?.colors?.gradientEnd,
+    fade,
+  ]);
+
+  // ============================================
+  // AUTOMATIC COLOR VARIATION
+  // ============================================
+
+  useEffect(() => {
+    if (!dynamicAtmosphere) return;
+
+    const interval = setInterval(() => {
+      const nextVariation =
+        Math.random() * 360;
+
+      variationRef.current = nextVariation;
+
+      const palette = createAtmospherePalette({
+        weather: weatherKey,
+        temperature: safeTemperature,
+        timePeriod,
+        isDark: isDark || isActuallyDark,
+        variation: nextVariation,
+      });
+
+      animationRef.current?.stop();
+
+      fade.stopAnimation();
+      fade.setValue(0);
+
+      setNextColors(palette);
+
+      animationRef.current = Animated.timing(fade, {
+        toValue: 1,
+        duration: 5000,
+        easing: Easing.inOut(Easing.ease),
+        useNativeDriver: true,
+      });
+
+      animationRef.current.start(({ finished }) => {
+        if (finished) {
+          setCurrentColors(palette);
+          fade.setValue(0);
+        }
+      });
+
+      setVariation(nextVariation);
+    }, 20000);
+
+    return () => {
+      clearInterval(interval);
+      animationRef.current?.stop();
+    };
+  }, [
+    dynamicAtmosphere,
+    weatherKey,
+    safeTemperature,
+    timePeriod,
+    isDark,
+    isActuallyDark,
+    fade,
+  ]);
+
+  // ============================================
+  // RENDER
+  // ============================================
 
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFillObject,
+        { backgroundColor },
+      ]}
+    >
+      {/* Main gradient */}
       <LinearGradient
-        colors={gradientColors}
-        locations={[0, 0.42, 1]}
+        colors={currentColors}
+        locations={[0, 0.48, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
-        style={StyleSheet.absoluteFill}
+        style={StyleSheet.absoluteFillObject}
       />
 
+      {/* Animated gradient transition */}
       <Animated.View
-        pointerEvents="none"
         style={[
-          StyleSheet.absoluteFill,
-          {
-            opacity: celestialOpacity,
-            transform: [{ translateY: celestialTranslateY }],
-          },
+          StyleSheet.absoluteFillObject,
+          { opacity: fade },
         ]}
       >
-        {isNight ? (
-          <>
-            <View style={styles.moonGlow} />
-            {STARS.map((s, i) => (
-              <View
-                key={`star-${i}`}
-                style={{
-                  position: "absolute",
-                  top: s.top,
-                  left: s.left,
-                  right: s.right,
-                  width: s.size,
-                  height: s.size,
-                  borderRadius: s.size / 2,
-                  backgroundColor: "#FFFFFF",
-                  opacity: s.opacity,
-                }}
-              />
-            ))}
-            <View style={styles.moonWrap}>
-              <View style={styles.moon} />
-              <View
-                style={[
-                  styles.moonShadow,
-                  { backgroundColor: nightCutoutColor },
-                ]}
-              />
-            </View>
-          </>
-        ) : (
-          <>
-            <View style={styles.sunGlowOuter} />
-            <View style={styles.sunGlowInner} />
-            <View style={styles.sunCore} />
-          </>
-        )}
+        <LinearGradient
+          colors={nextColors}
+          locations={[0, 0.48, 1]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFillObject}
+        />
       </Animated.View>
 
+      {/* Atmospheric color veil */}
       <LinearGradient
         colors={veilColors}
         locations={[0, 0.55, 1]}
-        start={{ x: 0.15, y: 0 }}
-        end={{ x: 0.85, y: 1 }}
-        style={StyleSheet.absoluteFill}
+        start={{ x: 0.1, y: 0 }}
+        end={{ x: 0.9, y: 1 }}
+        style={StyleSheet.absoluteFillObject}
       />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  moonWrap: {
-    position: "absolute",
-    top: 58,
-    right: 34,
-    width: 54,
-    height: 54,
-  },
-  moon: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: "#F4F1D8",
-    opacity: 0.96,
-  },
-  moonShadow: {
-    position: "absolute",
-    top: -4,
-    left: 14,
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-  },
-  moonGlow: {
-    position: "absolute",
-    top: 20,
-    right: 0,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: "rgba(170, 230, 215, 0.10)",
-  },
-  sunGlowOuter: {
-    position: "absolute",
-    top: 20,
-    right: 10,
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    backgroundColor: "rgba(255, 210, 120, 0.10)",
-  },
-  sunGlowInner: {
-    position: "absolute",
-    top: 48,
-    right: 38,
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: "rgba(255, 220, 140, 0.16)",
-  },
-  sunCore: {
-    position: "absolute",
-    top: 68,
-    right: 58,
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: "#FFD978",
-    opacity: 0.95,
-  },
-});

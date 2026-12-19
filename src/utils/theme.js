@@ -115,13 +115,13 @@ export const TYPOGRAPHY = {
 
   bodySmall: {
     fontFamily: "Outfit_400Regular",
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 18,
   },
 
   labelMedium: {
     fontFamily: "Outfit_600SemiBold",
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 16,
     letterSpacing: 0.4,
   },
@@ -135,19 +135,16 @@ export const DARK_THEME = {
   mode: "dark",
 
   colors: {
-    // Ana vurgu (turkuaz/yeşil-mavi)
     primary: "#7DD3C7",
     onPrimary: "#06201C",
     primaryContainer: "#1C3A36",
     onPrimaryContainer: "#D7FAF4",
 
-    // İkincil vurgu (sıcak gri-mint)
     secondary: "#A8CFC8",
     onSecondary: "#10201D",
     secondaryContainer: "#263836",
     onSecondaryContainer: "#E3F2EF",
 
-    // Sıcak vurgu (güneş/özel durum)
     tertiary: "#F2C86D",
     onTertiary: "#2E2100",
     tertiaryContainer: "#4A3D18",
@@ -157,7 +154,6 @@ export const DARK_THEME = {
     onError: "#450A0A",
     errorContainer: "#7F1D1D",
 
-    // Koyu tema zeminleri (grafit-yeşil)
     background: "#0B1212",
     surface: "#131C1C",
     surfaceVariant: "#1A2626",
@@ -173,7 +169,6 @@ export const DARK_THEME = {
     accentCoral: "#FB7185",
     atmosphericViolet: "#8CCFC3",
 
-    // Koyu tema arka plan geçişi
     gradientStart: "#18302D",
     gradientEnd: "#0B1212",
     gold: "#F2C86D",
@@ -183,7 +178,7 @@ export const DARK_THEME = {
 };
 
 // --------------------------------------------------
-// AÇIK TEMA (aynı mor + altın kimliğiyle)
+// AÇIK TEMA (kırık beyaz / adaçayı-taş tonları, göz yormayan)
 // --------------------------------------------------
 
 export const LIGHT_THEME = {
@@ -191,44 +186,45 @@ export const LIGHT_THEME = {
 
   colors: {
     primary: "#2F8F84",
-    onPrimary: "#FFFFFF",
-    primaryContainer: "#D9F3EE",
+    onPrimary: "#F3F8F7",
+    primaryContainer: "#CBE4DF",
     onPrimaryContainer: "#0F2A27",
 
-    secondary: "#5FA79C",
-    onSecondary: "#FFFFFF",
-    secondaryContainer: "#E6F5F2",
+    secondary: "#5A9B91",
+    onSecondary: "#F3F8F7",
+    secondaryContainer: "#D7E8E4",
     onSecondaryContainer: "#102A27",
 
-    tertiary: "#D89A1A",
-    onTertiary: "#2E2000",
-    tertiaryContainer: "#FEF3C7",
-    onTertiaryContainer: "#5C4300",
+    tertiary: "#C98E16",
+    onTertiary: "#261B00",
+    tertiaryContainer: "#EFE0B8",
+    onTertiaryContainer: "#4E3800",
 
-    error: "#DC2626",
-    onError: "#FFFFFF",
-    errorContainer: "#FEE2E2",
+    error: "#C93B3B",
+    onError: "#FAF4F4",
+    errorContainer: "#F2D7D7",
 
-    background: "#F4FAF9",
-    surface: "#FFFFFF",
-    surfaceVariant: "#E8F1EF",
-    surfaceContainer: "#EDF5F3",
+    // Saf beyaz yerine taş/adaçayı kırık zeminler
+    background: "#E4ECEA",
+    surface: "#EDF3F1",
+    surfaceVariant: "#DCE6E3",
+    surfaceContainer: "#D1DDD9",
 
-    textPrimary: "#162625",
-    textSecondary: "#5A6F6D",
+    textPrimary: "#152423",
+    textSecondary: "#4F6462",
 
-    outline: "#AFC8C4",
-    outlineVariant: "#D8E7E4",
-    border: "#D8E7E4",
+    outline: "#9BB3AF",
+    outlineVariant: "#C7D6D3",
+    border: "#C7D6D3",
 
-    accentCoral: "#E85D72",
+    accentCoral: "#D9566B",
     atmosphericViolet: "#4FAFA3",
 
-    gradientStart: "#DCEFEA",
-    gradientEnd: "#F4FAF9",
-    gold: "#D89A1A",
-    sun: "#F5C451",
-    moon: "#8FBFB7",
+    gradientStart: "#CFDCD8",
+    gradientEnd: "#E4ECEA",
+    gold: "#C98E16",
+    sun: "#E8B84B",
+    moon: "#7CA9A2",
   },
 };
 
@@ -249,7 +245,6 @@ export const THEME = DARK_THEME;
 // --------------------------------------------------
 
 export const WEATHER_ATMOSPHERE = {
-  // GÜNDÜZ paletleri
   sunny: {
     start: "#4C78B8",
     end: "#122033",
@@ -298,7 +293,6 @@ export const WEATHER_ATMOSPHERE = {
     icon: "#EDF1F5",
   },
 
-  // GECE paleti
   night: {
     start: "#16363A",
     end: "#071314",
@@ -335,7 +329,6 @@ export const COMPONENTS = {
     elevation: ELEVATION.none,
   },
 
-  // Görseldeki buton: yumuşak köşeli dikdörtgen (pill değil)
   button: {
     height: 52,
     radius: RADIUS.sm,
@@ -343,7 +336,7 @@ export const COMPONENTS = {
   },
 
   chip: {
-    height: 32,
+    height: 36,
     radius: RADIUS.full,
     horizontalPadding: SPACING.md,
   },
@@ -353,7 +346,6 @@ export const COMPONENTS = {
     radius: RADIUS.full,
   },
 
-  // Zaman çizgisi (Today / Day 2 / Day 3)
   timeline: {
     dotSize: 10,
     lineWidth: 2,

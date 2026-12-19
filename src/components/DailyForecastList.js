@@ -14,7 +14,7 @@ import {
   Pressable,
 } from "react-native";
 
-import { LinearGradient } from "expo-linear-gradient";
+import LinearGradient from "./SafeGradient";
 import { Ionicons } from "@expo/vector-icons";
 
 import {

@@ -1,4 +1,11 @@
-import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { View, Text, FlatList, StyleSheet, Animated, Easing } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -10,6 +17,7 @@ import WeatherConditionIcon, { getIconCondition } from "./WeatherConditionIcon";
 const RAIN_COLOR = "#8FC7FF";
 const ITEM_WIDTH = 66;
 const ITEM_GAP = 4;
+const LIST_PADDING_HORIZONTAL = SPACING.sm;
 
 function parseForecastTime(value) {
   if (typeof value !== "string") return null;
@@ -68,7 +76,9 @@ const HourlyItem = memo(function HourlyItem({
 
   const showRain = rainChance !== null && rainChance >= 20;
 
-  const activeBg = isDark ? "rgba(143, 211, 199, 0.16)" : "rgba(47, 143, 132, 0.11)";
+  const activeBg = isDark
+    ? "rgba(143, 211, 199, 0.16)"
+    : "rgba(47, 143, 132, 0.11)";
   const activeBorder = isDark
     ? "rgba(143, 211, 199, 0.36)"
     : "rgba(47, 143, 132, 0.28)";
@@ -91,7 +101,7 @@ const HourlyItem = memo(function HourlyItem({
           numberOfLines={1}
           style={[
             styles.time,
-            { color: isActive ? activeText : tp, opacity: isActive ? 1 : 0.8 },
+            { color: isActive ? activeText : tp, opacity: isActive ? 1 : 0.82 },
             isActive && styles.activeText,
           ]}
         >
@@ -109,7 +119,7 @@ const HourlyItem = memo(function HourlyItem({
         <View style={styles.rainSlot}>
           {showRain && (
             <>
-              <Ionicons name="water" size={10} color={RAIN_COLOR} />
+              <Ionicons name="water" size={11} color={RAIN_COLOR} />
               <Text style={styles.rainText}>{rainChance}%</Text>
             </>
           )}
@@ -144,6 +154,8 @@ function HourlyForecastList({ items = [], unit = "metric", theme }) {
     ? "rgba(210, 240, 235, 0.10)"
     : "rgba(26, 23, 64, 0.08)";
 
+  const listRef = useRef(null);
+  const lastScrolledKeyRef = useRef(null);
   const [referenceNow] = useState(() => Date.now());
 
   const validItems = useMemo(
@@ -176,6 +188,49 @@ function HourlyForecastList({ items = [], unit = "metric", theme }) {
 
     return closestIndex;
   }, [validItems, referenceNow]);
+
+  const scrollKey = useMemo(() => {
+    if (activeIndex < 0 || !validItems.length) return null;
+    return `${validItems[0]?.time}-${activeIndex}`;
+  }, [validItems, activeIndex]);
+
+  const getItemLayout = useCallback(
+    (_, index) => ({
+      length: ITEM_WIDTH + ITEM_GAP,
+      offset:
+        LIST_PADDING_HORIZONTAL +
+        index * (ITEM_WIDTH + ITEM_GAP) -
+        (index > 0 ? ITEM_GAP / 2 : 0),
+      index,
+    }),
+    []
+  );
+
+  const scrollToActive = useCallback(() => {
+    if (activeIndex <= 0 || !listRef.current) return;
+    if (lastScrolledKeyRef.current === scrollKey) return;
+
+    lastScrolledKeyRef.current = scrollKey;
+    const offset = Math.max(0, activeIndex * (ITEM_WIDTH + ITEM_GAP));
+    listRef.current.scrollToOffset({ offset, animated: false });
+  }, [activeIndex, scrollKey]);
+
+  useEffect(() => {
+    if (activeIndex < 0) return;
+    const timer = setTimeout(scrollToActive, 60);
+    return () => clearTimeout(timer);
+  }, [activeIndex, scrollToActive]);
+
+  const handleScrollToIndexFailed = useCallback(
+    (info) => {
+      const offset = Math.max(
+        0,
+        info.index * (ITEM_WIDTH + ITEM_GAP) - LIST_PADDING_HORIZONTAL
+      );
+      listRef.current?.scrollToOffset({ offset, animated: false });
+    },
+    []
+  );
 
   const keyExtractor = useCallback(
     (item, index) => `${item.time}-${index}`,
@@ -210,7 +265,7 @@ function HourlyForecastList({ items = [], unit = "metric", theme }) {
         <View style={styles.headingRow}>
           <Ionicons
             name="time-outline"
-            size={15}
+            size={16}
             color={isDark ? "#E8C374" : "#D89A1A"}
           />
           <Text style={[styles.heading, { color: tp }]}>Saatlik tahmin</Text>
@@ -219,12 +274,16 @@ function HourlyForecastList({ items = [], unit = "metric", theme }) {
         <View style={[styles.headingDivider, { backgroundColor: divider }]} />
 
         <FlatList
+          ref={listRef}
           horizontal
           data={validItems}
           keyExtractor={keyExtractor}
+          getItemLayout={getItemLayout}
+          onScrollToIndexFailed={handleScrollToIndexFailed}
+          onContentSizeChange={scrollToActive}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
-          initialNumToRender={8}
+          initialNumToRender={Math.min(Math.max(activeIndex + 6, 8), 24)}
           windowSize={5}
           removeClippedSubviews={false}
           renderItem={renderItem}
@@ -255,7 +314,7 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.xs,
   },
   heading: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "600",
     letterSpacing: 0.1,
   },
@@ -266,7 +325,7 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
   },
   listContent: {
-    paddingHorizontal: SPACING.sm,
+    paddingHorizontal: LIST_PADDING_HORIZONTAL,
   },
   item: {
     width: ITEM_WIDTH,
@@ -279,7 +338,7 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   time: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: "500",
   },
   activeText: {
@@ -291,19 +350,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   rainSlot: {
-    height: 14,
+    height: 15,
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
   },
   rainText: {
     color: RAIN_COLOR,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
   temp: {
-    fontSize: 18,
+    fontSize: 18.5,
     fontWeight: "500",
     fontVariant: ["tabular-nums"],
   },

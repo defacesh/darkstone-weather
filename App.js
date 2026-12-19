@@ -17,7 +17,7 @@ import {
   BackHandler,
 } from "react-native";
 
-import { LinearGradient } from "expo-linear-gradient";
+import LinearGradient from "./src/components/SafeGradient";
 import {
   useFonts,
   Outfit_400Regular,

@@ -10,8 +10,11 @@ import {
   ActivityIndicator,
   StatusBar,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import LinearGradient from "../components/SafeGradient";
 import { Ionicons } from '@expo/vector-icons';
+
+import AmbientBackground from '../components/AmbientBackground';
+import BottomNavBar from '../components/BottomNavBar';
 
 import {
   DARK_THEME,
@@ -21,7 +24,6 @@ import {
 } from '../utils/theme';
 
 import { searchCities } from '../services/cityService';
-import BottomNavBar from '../components/BottomNavBar';
 
 function isValidCoord(lat, lon) {
   const latitude = Number(lat);
@@ -45,6 +47,9 @@ const SearchScreen = ({
   theme,
   onUseCurrentLocation,
   locationLoading = false,
+  weatherCode = null,
+  dynamicAtmosphere = true,
+  isNight,
 }) => {
   const [query, setQuery] = useState('');
   const [isFocused, setIsFocused] = useState(false);
@@ -52,6 +57,7 @@ const SearchScreen = ({
   const safeTheme = theme?.colors ? theme : DARK_THEME;
   const colors = safeTheme.colors;
   const isDark = safeTheme.mode !== 'light';
+  const resolvedIsNight = typeof isNight === 'boolean' ? isNight : isDark;
 
   const glass = isDark
     ? 'rgba(15, 29, 32, 0.72)'
@@ -191,31 +197,12 @@ const SearchScreen = ({
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
-      <View pointerEvents="none" style={styles.ambientLayer}>
-        <LinearGradient
-          colors={
-            isDark
-              ? ['#163A3D', '#122628', colors.background || '#0A0F18']
-              : [
-                  colors.gradientStart || '#E6E2FF',
-                  colors.gradientEnd || '#F6F5FC',
-                  colors.background,
-                ]
-          }
-          locations={[0, 0.45, 1]}
-          style={StyleSheet.absoluteFill}
-        />
-        <LinearGradient
-          colors={
-            isDark
-              ? ['rgba(143, 211, 199, 0.12)', 'transparent']
-              : ['rgba(232, 195, 116, 0.16)', 'transparent']
-          }
-          start={{ x: 0.85, y: 0 }}
-          end={{ x: 0.25, y: 0.55 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </View>
+      <AmbientBackground
+        theme={safeTheme}
+        weatherCode={weatherCode}
+        dynamicAtmosphere={dynamicAtmosphere}
+        isNight={resolvedIsNight}
+      />
 
       <View style={styles.header}>
         <Pressable
@@ -557,10 +544,6 @@ const SearchScreen = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  ambientLayer: {
-    ...StyleSheet.absoluteFillObject,
-    overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',

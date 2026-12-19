@@ -1,11 +1,11 @@
 import React, { memo } from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import LinearGradient from "./SafeGradient";
 import { Ionicons } from "@expo/vector-icons";
 
 import { formatTemp } from "../utils/formatters";
 import { getWeatherLabel } from "../utils/weatherIcons";
-import { THEME, RADIUS, SPACING, GLASS } from "../utils/theme";
+import { THEME, RADIUS, SPACING } from "../utils/theme";
 import WeatherConditionIcon, { getIconCondition } from "./WeatherConditionIcon";
 
 function formatWindSpeed(value, dataUnit, targetWindUnit) {
@@ -19,29 +19,29 @@ function formatWindSpeed(value, dataUnit, targetWindUnit) {
 function getCardAtmosphere(weatherCode, isDark, isNight) {
   if (!isDark) {
     return {
-      gradient: ["#F7F9FC", "#EBF0F6"],
-      topWash: "rgba(232, 195, 116, 0.16)",
-      highlight: "#C98A12",
+      gradient: ["#FFFFFF", "#EDF2F7"],
+      topWash: "rgba(232, 195, 116, 0.14)",
+      highlight: "#B47A0E",
       border: "rgba(26, 23, 64, 0.10)",
-      surface: "rgba(255, 255, 255, 0.62)",
+      surface: "rgba(26, 23, 64, 0.04)",
       surfaceBorder: "rgba(26, 23, 64, 0.08)",
-      textPrimary: "#1A1740",
-      textSecondary: "rgba(26, 23, 64, 0.68)",
-      rangeBg: "rgba(26, 23, 64, 0.06)",
+      textPrimary: "#15192B",
+      textSecondary: "rgba(21, 25, 43, 0.68)",
+      rangeBg: "rgba(21, 25, 43, 0.06)",
     };
   }
 
   if (isNight) {
     return {
-      gradient: ["#162E32", "#0C181A"],
-      topWash: "rgba(143, 211, 199, 0.12)",
+      gradient: ["#162E32", "#0B1618"],
+      topWash: "rgba(143, 211, 199, 0.13)",
       highlight: "#8FD3C7",
-      border: "rgba(210, 240, 235, 0.13)",
-      surface: "rgba(255, 255, 255, 0.055)",
-      surfaceBorder: "rgba(210, 240, 235, 0.10)",
-      textPrimary: "#F3F7F7",
-      textSecondary: "rgba(218, 236, 233, 0.72)",
-      rangeBg: "rgba(255, 255, 255, 0.075)",
+      border: "rgba(210, 240, 235, 0.14)",
+      surface: "rgba(255, 255, 255, 0.06)",
+      surfaceBorder: "rgba(210, 240, 235, 0.11)",
+      textPrimary: "#F4F8F7",
+      textSecondary: "rgba(218, 236, 233, 0.78)",
+      rangeBg: "rgba(255, 255, 255, 0.08)",
     };
   }
 
@@ -52,42 +52,42 @@ function getCardAtmosphere(weatherCode, isDark, isNight) {
 
   if (isRainOrStorm) {
     return {
-      gradient: ["#1C303A", "#101B21"],
-      topWash: "rgba(143, 199, 255, 0.12)",
+      gradient: ["#1B2F3A", "#0E181F"],
+      topWash: "rgba(143, 199, 255, 0.13)",
       highlight: "#8FC7FF",
-      border: "rgba(205, 228, 245, 0.13)",
-      surface: "rgba(255, 255, 255, 0.055)",
-      surfaceBorder: "rgba(205, 228, 245, 0.10)",
-      textPrimary: "#F3F7FA",
-      textSecondary: "rgba(216, 230, 240, 0.72)",
-      rangeBg: "rgba(255, 255, 255, 0.075)",
+      border: "rgba(205, 228, 245, 0.14)",
+      surface: "rgba(255, 255, 255, 0.06)",
+      surfaceBorder: "rgba(205, 228, 245, 0.11)",
+      textPrimary: "#F4F8FB",
+      textSecondary: "rgba(216, 230, 240, 0.78)",
+      rangeBg: "rgba(255, 255, 255, 0.08)",
     };
   }
 
   if (isSnow) {
     return {
-      gradient: ["#22323D", "#121C23"],
-      topWash: "rgba(184, 225, 255, 0.13)",
+      gradient: ["#21323E", "#101A22"],
+      topWash: "rgba(184, 225, 255, 0.14)",
       highlight: "#B8E1FF",
-      border: "rgba(225, 240, 250, 0.14)",
-      surface: "rgba(255, 255, 255, 0.065)",
-      surfaceBorder: "rgba(225, 240, 250, 0.11)",
-      textPrimary: "#F6FAFC",
-      textSecondary: "rgba(226, 238, 246, 0.74)",
-      rangeBg: "rgba(255, 255, 255, 0.075)",
+      border: "rgba(225, 240, 250, 0.15)",
+      surface: "rgba(255, 255, 255, 0.07)",
+      surfaceBorder: "rgba(225, 240, 250, 0.12)",
+      textPrimary: "#F7FAFC",
+      textSecondary: "rgba(226, 238, 246, 0.80)",
+      rangeBg: "rgba(255, 255, 255, 0.08)",
     };
   }
 
   return {
-    gradient: ["#223137", "#111A1E"],
-    topWash: "rgba(232, 195, 116, 0.12)",
+    gradient: ["#203037", "#0F181C"],
+    topWash: "rgba(232, 195, 116, 0.13)",
     highlight: "#E8C374",
-    border: "rgba(220, 234, 232, 0.13)",
-    surface: "rgba(255, 255, 255, 0.055)",
-    surfaceBorder: "rgba(220, 234, 232, 0.10)",
+    border: "rgba(220, 234, 232, 0.14)",
+    surface: "rgba(255, 255, 255, 0.06)",
+    surfaceBorder: "rgba(220, 234, 232, 0.11)",
     textPrimary: "#F5F7F8",
-    textSecondary: "rgba(225, 232, 234, 0.72)",
-    rangeBg: "rgba(255, 255, 255, 0.075)",
+    textSecondary: "rgba(225, 232, 234, 0.78)",
+    rangeBg: "rgba(255, 255, 255, 0.08)",
   };
 }
 
@@ -135,19 +135,19 @@ function CurrentWeatherCard({
       <LinearGradient
         colors={[palette.topWash, "transparent"]}
         start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 0.58 }}
+        end={{ x: 0.5, y: 0.55 }}
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
       />
 
       <View style={styles.topBar}>
         <View style={[styles.locationPill, { backgroundColor: palette.rangeBg }]}>
-          <Ionicons name="location-sharp" size={13} color={palette.highlight} />
+          <Ionicons name="location-sharp" size={14} color={palette.highlight} />
           <Text
             style={[styles.city, { color: palette.textPrimary }]}
             numberOfLines={1}
             adjustsFontSizeToFit
-            minimumFontScale={0.75}
+            minimumFontScale={0.82}
           >
             {cityName}
           </Text>
@@ -156,7 +156,9 @@ function CurrentWeatherCard({
 
       <View style={styles.hero}>
         <View style={styles.heroRow}>
-          <WeatherConditionIcon condition={iconCondition} size={84} />
+          <View style={styles.iconBox}>
+            <WeatherConditionIcon condition={iconCondition} size={76} />
+          </View>
           <Text
             adjustsFontSizeToFit
             numberOfLines={1}
@@ -166,14 +168,17 @@ function CurrentWeatherCard({
           </Text>
         </View>
 
-        <Text style={[styles.condition, { color: palette.textSecondary }]}>
+        <Text
+          numberOfLines={1}
+          style={[styles.condition, { color: palette.textSecondary }]}
+        >
           {condition}
         </Text>
 
         {hasRange && (
           <View style={[styles.range, { backgroundColor: palette.rangeBg }]}>
             <View style={styles.rangeItem}>
-              <Ionicons name="arrow-up" size={13} color={palette.highlight} />
+              <Ionicons name="arrow-up" size={14} color={palette.highlight} />
               <Text style={[styles.rangeText, { color: palette.textPrimary }]}>
                 {formatTemp(current.tempMax, unit)}
               </Text>
@@ -187,7 +192,7 @@ function CurrentWeatherCard({
             <View style={styles.rangeItem}>
               <Ionicons
                 name="arrow-down"
-                size={13}
+                size={14}
                 color={palette.textSecondary}
               />
               <Text style={[styles.rangeText, { color: palette.textPrimary }]}>
@@ -253,7 +258,7 @@ function Metric({ icon, label, value, tint, palette }) {
         style={[styles.metricValue, { color: palette.textPrimary }]}
         numberOfLines={1}
         adjustsFontSizeToFit
-        minimumFontScale={0.75}
+        minimumFontScale={0.78}
       >
         {value}
       </Text>
@@ -268,7 +273,9 @@ const { colors } = THEME;
 const styles = StyleSheet.create({
   card: {
     borderRadius: RADIUS.xxl,
-    padding: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.md + 4,
     marginBottom: SPACING.lg,
     overflow: "hidden",
     backgroundColor: colors.surface,
@@ -276,26 +283,29 @@ const styles = StyleSheet.create({
   },
   topBar: {
     alignItems: "center",
+    justifyContent: "center",
   },
   locationPill: {
     flexDirection: "row",
     alignItems: "center",
-    maxWidth: "92%",
+    justifyContent: "center",
+    maxWidth: "94%",
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: RADIUS.full,
   },
   city: {
     flexShrink: 1,
-    fontSize: 15,
+    fontSize: 15.5,
     fontWeight: "600",
     letterSpacing: -0.2,
+    textAlign: "center",
     includeFontPadding: false,
   },
   hero: {
     alignItems: "center",
-    marginTop: SPACING.md,
+    marginTop: SPACING.md + 4,
     marginBottom: SPACING.lg,
     width: "100%",
   },
@@ -303,69 +313,86 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
+    gap: 12,
+  },
+  iconBox: {
+    width: 76,
+    height: 76,
+    alignItems: "center",
+    justifyContent: "center",
   },
   temperature: {
-    fontSize: 88,
-    lineHeight: 96,
-    fontWeight: "200",
-    letterSpacing: -3.5,
+    fontSize: 78,
+    lineHeight: 84,
+    fontWeight: "700",
+    letterSpacing: -2.8,
     fontVariant: ["tabular-nums"],
     includeFontPadding: false,
   },
   condition: {
-    fontSize: 17,
-    fontWeight: "500",
-    marginTop: 4,
+    fontSize: 17.5,
+    fontWeight: "600",
+    textAlign: "center",
+    marginTop: 6,
+    letterSpacing: -0.2,
   },
   range: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: SPACING.sm,
+    justifyContent: "center",
+    marginTop: SPACING.sm + 2,
     paddingHorizontal: 14,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: RADIUS.full,
   },
   rangeItem: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    minWidth: 48,
     gap: 4,
   },
   rangeText: {
-    fontSize: 13.5,
-    fontWeight: "600",
+    fontSize: 14.5,
+    fontWeight: "700",
     fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
   rangeDivider: {
     width: StyleSheet.hairlineWidth,
-    height: 13,
-    marginHorizontal: 10,
+    height: 14,
+    marginHorizontal: 12,
   },
   metrics: {
     flexDirection: "row",
-    gap: SPACING.xs,
+    gap: 8,
   },
   metric: {
     flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
     paddingVertical: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
   },
   metricHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    justifyContent: "center",
+    gap: 4,
   },
   metricLabel: {
-    fontSize: 11.5,
-    fontWeight: "500",
+    fontSize: 12.5,
+    fontWeight: "600",
+    textAlign: "center",
   },
   metricValue: {
-    fontSize: 19,
-    fontWeight: "600",
+    fontSize: 17.5,
+    fontWeight: "700",
     letterSpacing: -0.3,
-    marginTop: 6,
+    textAlign: "center",
+    marginTop: 5,
     fontVariant: ["tabular-nums"],
   },
 });

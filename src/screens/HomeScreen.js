@@ -38,19 +38,11 @@ import {
   COMPONENTS,
 } from "../utils/theme";
 
-// --------------------------------------------------
-// SABİTLER
-// --------------------------------------------------
-
 const FALLBACK_CITY = {
   name: "İstanbul",
   latitude: 41.0082,
   longitude: 28.9784,
 };
-
-// --------------------------------------------------
-// YARDIMCI FONKSİYONLAR
-// --------------------------------------------------
 
 function isValidCity(city) {
   const latitude = Number(city?.latitude);
@@ -66,73 +58,59 @@ function isValidCity(city) {
   );
 }
 
-/**
- * "İlçe / Mahalle / İl" veya "İlçe / İl" gibi ifadeleri
- * sade "İlçe, İl" (veya tekil "İl") biçimine dönüştürür.
- */
-function formatDisplayLocation(rawName, cityObj, mode = "district_city") {
-  const explicitCity =
-    typeof cityObj?.city === "string" ? cityObj.city.trim() : "";
-  const explicitDistrict =
-    typeof cityObj?.district === "string" ? cityObj.district.trim() : "";
+function cleanPart(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
 
-  if (explicitCity && explicitDistrict) {
-    const isSame =
-      explicitDistrict.toLocaleLowerCase("tr-TR") ===
-      explicitCity.toLocaleLowerCase("tr-TR");
-    const isCenter =
-      explicitDistrict.toLocaleLowerCase("tr-TR") === "merkez";
-    const hasDistrict = !isSame && !isCenter;
-
-    if (mode === "city_only") return explicitCity;
-    if (mode === "district_only") {
-      return hasDistrict ? explicitDistrict : explicitCity;
-    }
-    if (hasDistrict) return `${explicitDistrict}, ${explicitCity}`;
-    return explicitCity;
+function pushUniquePart(target, value) {
+  const cleaned = cleanPart(value);
+  if (!cleaned) return;
+  const key = cleaned.toLocaleLowerCase("tr-TR");
+  if (!target.some((item) => item.toLocaleLowerCase("tr-TR") === key)) {
+    target.push(cleaned);
   }
+}
 
-  const text = typeof rawName === "string" ? rawName.trim() : "";
-  if (!text) return FALLBACK_CITY.name;
+function formatDisplayLocation(rawName, cityObj, mode = "full") {
+  const neighborhood = cleanPart(
+    cityObj?.neighborhood || cityObj?.subLocality || cityObj?.districtArea
+  );
+  const explicitCity = cleanPart(cityObj?.city);
+  const explicitDistrict = cleanPart(cityObj?.district);
+  const text = cleanPart(rawName);
 
+  const parts = [];
   if (text.includes("/")) {
-    const parts = text
-      .split("/")
-      .map((part) => part.trim())
-      .filter(Boolean);
-
-    const unique = [];
-    const seen = new Set();
-
-    for (const part of parts) {
-      const key = part.toLocaleLowerCase("tr-TR");
-      if (!seen.has(key)) {
-        seen.add(key);
-        unique.push(part);
-      }
+    for (const part of text.split("/")) {
+      pushUniquePart(parts, part);
     }
-
-    if (unique.length >= 2) {
-      // Genellikle [Mahalle/İlçe, ..., İl] geldiğinden ilçe ve il alınır
-      const cityPart = unique[unique.length - 1];
-      const districtPart = unique[0];
-      const hasDistrict =
-        districtPart.toLocaleLowerCase("tr-TR") !==
-          cityPart.toLocaleLowerCase("tr-TR") &&
-        districtPart.toLocaleLowerCase("tr-TR") !== "merkez";
-
-      if (mode === "city_only") return cityPart;
-      if (mode === "district_only") return hasDistrict ? districtPart : cityPart;
-      if (hasDistrict) return `${districtPart}, ${cityPart}`;
-      return cityPart;
-    }
-
-    if (unique.length === 1) {
-      return unique[0];
-    }
+  } else {
+    pushUniquePart(parts, neighborhood);
+    pushUniquePart(parts, explicitDistrict);
+    pushUniquePart(parts, explicitCity || text);
   }
 
-  return text;
+  const cityPart = explicitCity || parts[parts.length - 1] || FALLBACK_CITY.name;
+  const districtPart =
+    explicitDistrict ||
+    (parts.length >= 2 ? parts[parts.length - 2] : "");
+  const hasDistrict =
+    Boolean(districtPart) &&
+    districtPart.toLocaleLowerCase("tr-TR") !==
+      cityPart.toLocaleLowerCase("tr-TR") &&
+    districtPart.toLocaleLowerCase("tr-TR") !== "merkez";
+
+  if (mode === "city_only") return cityPart;
+  if (mode === "district_only") return hasDistrict ? districtPart : cityPart;
+  if (mode === "district_city") {
+    return hasDistrict ? `${districtPart}, ${cityPart}` : cityPart;
+  }
+
+  if (parts.length > 0) {
+    return parts.join(" / ");
+  }
+
+  return text || FALLBACK_CITY.name;
 }
 
 function normalizeCity(city) {
@@ -178,9 +156,15 @@ function extractWeatherDetails(forecast) {
   };
 }
 
-// --------------------------------------------------
-// ANA EKRAN
-// --------------------------------------------------
+function parseHHMM(value) {
+  if (typeof value !== "string") return null;
+  const m = value.match(/(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (!Number.isFinite(h) || !Number.isFinite(min)) return null;
+  return h * 60 + min;
+}
 
 export default function HomeScreen({
   settings = {},
@@ -221,12 +205,13 @@ export default function HomeScreen({
     ? settings.pressureUnit
     : "hpa";
   const locationDisplay = [
+    "full",
     "district_city",
     "city_only",
     "district_only",
   ].includes(settings?.locationDisplay)
     ? settings.locationDisplay
-    : "district_city";
+    : "full";
   const refreshInterval = ["manual", "30m", "1h"].includes(
     settings?.refreshInterval
   )
@@ -244,19 +229,17 @@ export default function HomeScreen({
   const cityLongitude = isValidCity(rawCity)
     ? Number(rawCity.longitude)
     : FALLBACK_CITY.longitude;
-  const rawCityName =
-    typeof rawCity?.name === "string" && rawCity.name.trim()
-      ? rawCity.name.trim()
-      : FALLBACK_CITY.name;
+  const rawCityName = cleanPart(rawCity?.name) || FALLBACK_CITY.name;
 
   const selectedCity = useMemo(
     () =>
       normalizeCity({
+        ...rawCity,
         name: rawCityName,
         latitude: cityLatitude,
         longitude: cityLongitude,
       }),
-    [rawCityName, cityLatitude, cityLongitude]
+    [rawCity, rawCityName, cityLatitude, cityLongitude]
   );
 
   const todayLabel = useMemo(() => formatToday(), []);
@@ -269,10 +252,6 @@ export default function HomeScreen({
       unit,
     });
 
-  // --------------------------------------------------
-  // OTOMATİK YENİLEME
-  // --------------------------------------------------
-
   useEffect(() => {
     if (refreshInterval === "manual") return undefined;
 
@@ -283,10 +262,6 @@ export default function HomeScreen({
 
     return () => clearInterval(intervalId);
   }, [refreshInterval, loadData]);
-
-  // --------------------------------------------------
-  // YENİLEME
-  // --------------------------------------------------
 
   const handleRefresh = useCallback(() => {
     if (!refreshing) {
@@ -299,53 +274,65 @@ export default function HomeScreen({
     [forecast]
   );
 
-  function parseHHMM(value) {
-    if (typeof value !== "string") return null;
-    const m = value.match(/(\d{1,2}):(\d{2})/);
-    if (!m) return null;
-    const h = Number(m[1]);
-    const min = Number(m[2]);
-    if (!Number.isFinite(h) || !Number.isFinite(min)) return null;
-    return h * 60 + min;
-  }
-
   const weatherCode = forecast?.current?.weatherCode;
   const sunriseMin = parseHHMM(weatherDetails.sunrise);
   const sunsetMin = parseHHMM(weatherDetails.sunset);
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const isDayApi = typeof forecast?.current?.isDay === "boolean" ? forecast.current.isDay : null;
+  const isDayApi =
+    typeof forecast?.current?.isDay === "boolean"
+      ? forecast.current.isDay
+      : null;
   const isNight =
     isDayApi !== null
       ? !isDayApi
       : sunriseMin !== null && sunsetMin !== null
         ? nowMin < sunriseMin || nowMin >= sunsetMin
-        : nowMin < 360 || nowMin >= 1080; // 06:00-18:00 fallback
+        : nowMin < 360 || nowMin >= 1080;
 
-  const atmosphere = (() => {
+  const atmosphere = useMemo(() => {
     if (isNight) return getWeatherAtmosphere("night");
-    if (weatherCode === 0 || weatherCode === 1) return getWeatherAtmosphere("sunny");
-    if (weatherCode === 2 || weatherCode === 3) return getWeatherAtmosphere("cloudy");
+    if (weatherCode === 0 || weatherCode === 1)
+      return getWeatherAtmosphere("sunny");
+    if (weatherCode === 2 || weatherCode === 3)
+      return getWeatherAtmosphere("cloudy");
     if ([45, 48].includes(weatherCode)) return getWeatherAtmosphere("foggy");
-    if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(weatherCode)) return getWeatherAtmosphere("rainy");
-    if ([71, 73, 75, 77, 85, 86].includes(weatherCode)) return getWeatherAtmosphere("snowy");
-    if ([95, 96, 99].includes(weatherCode)) return getWeatherAtmosphere("stormy");
+    if (
+      [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(
+        weatherCode
+      )
+    ) {
+      return getWeatherAtmosphere("rainy");
+    }
+    if ([71, 73, 75, 77, 85, 86].includes(weatherCode))
+      return getWeatherAtmosphere("snowy");
+    if ([95, 96, 99].includes(weatherCode))
+      return getWeatherAtmosphere("stormy");
     return getWeatherAtmosphere("cloudy");
-  })();
-  const accentColor = dynamicAtmosphere ? (atmosphere.highlight || c.primary) : c.primary;
+  }, [isNight, weatherCode]);
+
+  const accentColor = dynamicAtmosphere
+    ? atmosphere.highlight || c.primary
+    : c.primary;
+
+  const mergedCityObj = useMemo(
+    () => ({
+      ...(rawCity || {}),
+      ...(forecast?.city || {}),
+    }),
+    [rawCity, forecast?.city]
+  );
 
   const displayedCityName = useMemo(
     () =>
       formatDisplayLocation(
         forecast?.city?.name || rawCityName,
-        forecast?.city || rawCity,
+        mergedCityObj,
         locationDisplay
       ),
-    [forecast?.city, rawCityName, rawCity, locationDisplay]
+    [forecast?.city?.name, rawCityName, mergedCityObj, locationDisplay]
   );
 
-  // Kart; günlük tahminden bugünün en yüksek/en düşük değerlerini ve
-  // nem bilgisini tamamlayarak alır.
   const current = forecast?.current;
   const todayForecast = forecast?.daily?.[0] || {};
   const currentForCard = current
@@ -354,15 +341,8 @@ export default function HomeScreen({
         tempMax: current.tempMax ?? todayForecast.maxTemp,
         tempMin: current.tempMin ?? todayForecast.minTemp,
         humidity: current.humidity ?? weatherDetails.humidity,
-        cityName: displayedCityName,
       }
     : null;
-
-  // --------------------------------------------------
-  // GİRİŞ ANİMASYONU
-  // Yalnızca ilk yüklemede ve şehir değişince oynar;
-  // çekip yenilerken içerik yeniden belirmez.
-  // --------------------------------------------------
 
   const [fadeAnim] = useState(() => new Animated.Value(0));
   const [translateAnim] = useState(() => new Animated.Value(14));
@@ -403,10 +383,6 @@ export default function HomeScreen({
     return () => animation.stop();
   }, [hasForecast, cityKey, fadeAnim, translateAnim]);
 
-  // --------------------------------------------------
-  // EKRAN
-  // --------------------------------------------------
-
   return (
     <View style={[styles.screen, { backgroundColor: c.background }]}>
       <StatusBar
@@ -414,7 +390,6 @@ export default function HomeScreen({
         backgroundColor={c.background}
       />
 
-      {/* ATMOSFERİK ARKA PLAN */}
       <AmbientBackground
         theme={theme}
         weatherCode={forecast?.current?.weatherCode ?? null}
@@ -441,27 +416,15 @@ export default function HomeScreen({
           />
         }
       >
-        {/* ÜST BAŞLIK */}
-
         <View style={styles.header}>
-          <View style={styles.locationBlock}>
-            <Text style={[styles.locationEyebrow, { color: c.textSecondary }]}>KONUM</Text>
-            <Text style={[styles.locationName, { color: c.textPrimary }]} numberOfLines={1}>
-              {displayedCityName}
-            </Text>
-            <Text
-              numberOfLines={1}
-              accessibilityLabel={`Bugün ${todayLabel}`}
-              style={[styles.dateLabel, { color: c.textSecondary }]}
-            >
-              {todayLabel}
-            </Text>
-          </View>
+          <Text
+            numberOfLines={1}
+            accessibilityLabel={`Bugün ${todayLabel}`}
+            style={[TYPOGRAPHY.bodyLarge, styles.dateLabel, { color: c.textSecondary }]}
+          >
+            {todayLabel}
+          </Text>
         </View>
-
-
-
-        {/* YÜKLENİYOR */}
 
         {loading && !forecast && (
           <View
@@ -482,17 +445,15 @@ export default function HomeScreen({
               <WeatherConditionIcon condition="partly_cloudy" size={56} />
             </View>
 
-            <Text style={[TYPOGRAPHY.titleMedium, { color: c.textPrimary }]}>
+            <Text style={[TYPOGRAPHY.titleLarge, { color: c.textPrimary }]}>
               Gökyüzüne bakıyoruz...
             </Text>
 
-            <Text style={[TYPOGRAPHY.bodyMedium, { color: c.textSecondary }]}>
+            <Text style={[TYPOGRAPHY.bodyLarge, { color: c.textSecondary }]}>
               Hava durumu bilgileri hazırlanıyor.
             </Text>
           </View>
         )}
-
-        {/* HATA / BİLGİLENDİRME */}
 
         {!!error && (
           <View
@@ -512,15 +473,15 @@ export default function HomeScreen({
                 color={c.tertiary}
               />
 
-              <Text style={[TYPOGRAPHY.titleMedium, { color: c.textPrimary }]}>
+              <Text style={[TYPOGRAPHY.titleLarge, { color: c.textPrimary }]}>
                 Bilgilendirme
               </Text>
             </View>
 
             <Text
               style={[
-                TYPOGRAPHY.bodyMedium,
-                { color: c.textSecondary, lineHeight: 22 },
+                TYPOGRAPHY.bodyLarge,
+                { color: c.textSecondary, lineHeight: 23 },
               ]}
             >
               {error}
@@ -536,7 +497,7 @@ export default function HomeScreen({
               >
                 <Ionicons name="refresh" size={18} color={c.onPrimary} />
                 <Text
-                  style={[TYPOGRAPHY.labelMedium, { color: c.onPrimary }]}
+                  style={[TYPOGRAPHY.labelLarge, { color: c.onPrimary }]}
                 >
                   Yeniden dene
                 </Text>
@@ -545,8 +506,6 @@ export default function HomeScreen({
           </View>
         )}
 
-        {/* HAVA DURUMU İÇERİĞİ */}
-
         {forecast && (
           <Animated.View
             style={{
@@ -554,8 +513,6 @@ export default function HomeScreen({
               transform: [{ translateY: translateAnim }],
             }}
           >
-            {/* ÖNBELLEK DURUMU */}
-
             {isCached && (
               <View
                 accessible
@@ -570,29 +527,25 @@ export default function HomeScreen({
               >
                 <Ionicons
                   name="cloud-offline-outline"
-                  size={15}
+                  size={16}
                   color={accentColor}
                 />
 
                 <Text
-                  style={[TYPOGRAPHY.labelMedium, { color: c.textSecondary }]}
+                  style={[styles.statusPillText, { color: c.textSecondary }]}
                 >
                   Son kayıtlı veri
                 </Text>
               </View>
             )}
 
-            {/* MEVCUT HAVA DURUMU */}
-
             <CurrentWeatherCard
-              current={currentForCard}
+              current={{ ...currentForCard, cityName: displayedCityName }}
               unit={unit}
               windUnit={windUnit}
               theme={theme}
               isNight={isNight}
             />
-
-            {/* SAATLİK TAHMİN */}
 
             {showHourlyForecast && (
               <HourlyForecastList
@@ -602,8 +555,6 @@ export default function HomeScreen({
               />
             )}
 
-            {/* GÜNLÜK TAHMİN */}
-
             {showDailyForecast && (
               <DailyForecastList
                 items={forecast.daily || []}
@@ -611,8 +562,6 @@ export default function HomeScreen({
                 theme={theme}
               />
             )}
-
-            {/* GÜNLÜK DETAYLAR */}
 
             {showWeatherDetails && (
               <WeatherDetailsGrid
@@ -626,7 +575,6 @@ export default function HomeScreen({
             )}
           </Animated.View>
         )}
-
       </Animated.ScrollView>
 
       <BottomNavBar
@@ -641,14 +589,6 @@ export default function HomeScreen({
   );
 }
 
-
-
-// --------------------------------------------------
-// STİLLER
-// Bölüm araları artık bileşenlerin kendi alt boşluklarından gelir;
-// sarmalayıcı View'lerdeki çift boşluk kaldırıldı.
-// --------------------------------------------------
-
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
@@ -660,9 +600,6 @@ const styles = StyleSheet.create({
     paddingBottom: 108,
   },
 
-  // ÜST BAŞLIK
-
-
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -670,29 +607,13 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.xs,
   },
 
-  headerActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SPACING.xs,
-  },
-
-  headerButton: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.full,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
   dateLabel: {
+    fontSize: 15,
+    fontWeight: "500",
     textTransform: "capitalize",
-    marginTop: SPACING.md,
+    marginTop: SPACING.xs,
     marginBottom: SPACING.md,
-    marginLeft: SPACING.xxs,
   },
-
-  // YÜKLENİYOR
 
   loadingContainer: {
     alignItems: "center",
@@ -710,8 +631,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: SPACING.xs,
   },
-
-  // BİLGİLENDİRME
 
   messageCard: {
     padding: COMPONENTS.card.padding,
@@ -731,7 +650,7 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     flexDirection: "row",
     gap: SPACING.xs,
-    height: COMPONENTS.button.height,
+    height: COMPONENTS.button.height + 2,
     paddingHorizontal: COMPONENTS.button.horizontalPadding,
     borderRadius: COMPONENTS.button.radius,
     alignItems: "center",
@@ -739,17 +658,20 @@ const styles = StyleSheet.create({
     marginTop: SPACING.xxs,
   },
 
-  // ÖNBELLEK
-
   statusPill: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-    gap: SPACING.xs - 2,
-    height: COMPONENTS.chip.height,
-    paddingHorizontal: COMPONENTS.chip.horizontalPadding,
+    gap: SPACING.xs,
+    minHeight: COMPONENTS.chip.height + 4,
+    paddingHorizontal: COMPONENTS.chip.horizontalPadding + 2,
     borderRadius: COMPONENTS.chip.radius,
     borderWidth: StyleSheet.hairlineWidth,
     marginBottom: SPACING.sm,
+  },
+
+  statusPillText: {
+    fontSize: 13.5,
+    fontWeight: "500",
   },
 });

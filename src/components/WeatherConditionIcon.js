@@ -79,25 +79,25 @@ const CONDITION_LABELS_TR = {
 };
 
 // --------------------------------------------------
-// RENK PALETİ (mor + altın)
+// RENK PALETİ (adaçayı/buz mavisi + altın + yumuşak gölge)
 // --------------------------------------------------
 
 const PALETTE = {
-  sun: "#F5C451",
-  sunSoft: "#FCD97A",
-  cloud: "#B9B0FF",
-  cloudDark: "#8C80E0",
-  cloudStorm: "#6154B8",
-  cloudShadow: "#2B2559",
+  sun: "#E8C374",
+  sunSoft: "#F7DC9C",
+  cloud: "#D5E2E6",
+  cloudDark: "#9EB3BC",
+  cloudStorm: "#6C8292",
+  cloudShadow: "#1D2C34",
   highlight: "#FFFFFF",
-  rain: "#C4BCFF",
-  rainAlt: "#8FC7FF",
-  snow: "#FFFFFF",
-  fog: "#B8C9C6",
-  wind: "#B8C9C6",
-  windAlt: "#C9C2FF",
-  bolt: "#F5C451",
-  boltFlash: "#FDE68A",
+  rain: "#8FC7FF",
+  rainAlt: "#7DD3C7",
+  snow: "#F4FAFF",
+  fog: "#C5D4D6",
+  wind: "#C5D4D6",
+  windAlt: "#8FD3C7",
+  bolt: "#E8C374",
+  boltFlash: "#FCE6A8",
 };
 
 const CLOUD_PATH =
