@@ -454,9 +454,6 @@ function WeatherConditionIcon({
           size={size}
           style={animated ? { opacity: sunOpacity } : undefined}
         >
-          <Circle cx="24" cy="24" r="16" fill="#B8C7E6" opacity="0.10" />
-          <Circle cx="24" cy="24" r="11" fill="#DCE4F5" opacity="0.18" />
-
           {/* Hilal (maske ile gerçek kesim) */}
           <Defs>
             <Mask id="moonCut">
@@ -465,12 +462,6 @@ function WeatherConditionIcon({
             </Mask>
           </Defs>
           <Circle cx="24" cy="24" r="8.5" fill="#E9EEF9" mask="url(#moonCut)" />
-
-          {/* Yıldızlar */}
-          <Circle cx="12" cy="12" r="1.1" fill="#FFFFFF" opacity="0.9" />
-          <Circle cx="37" cy="13" r="0.9" fill="#FFFFFF" opacity="0.7" />
-          <Circle cx="14" cy="34" r="0.8" fill="#FFFFFF" opacity="0.6" />
-          <Circle cx="36" cy="33" r="1" fill="#FFFFFF" opacity="0.75" />
         </Layer>
       )}
 
