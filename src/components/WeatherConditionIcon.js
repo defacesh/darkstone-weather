@@ -18,6 +18,8 @@ import Svg, {
   Rect,
   G,
   Line,
+  Defs,
+  Mask,
 } from "react-native-svg";
 
 // --------------------------------------------------
@@ -26,7 +28,21 @@ import Svg, {
 // Kullanım: import WeatherConditionIcon, { getIconCondition }
 // --------------------------------------------------
 
-export function getIconCondition(code) {
+export function getIconCondition(code, isNight = false) {
+  const condition = getBaseIconCondition(code);
+
+  if (!isNight) return condition;
+
+  // Gece: açık/parçalı bulutlu gökyüzünde güneş yerine ay gösterilir.
+  if (condition === "sunny") return "clear_night";
+  if (condition === "partly_cloudy" || condition === "mostly_clear") {
+    return "partly_cloudy_night";
+  }
+
+  return condition;
+}
+
+function getBaseIconCondition(code) {
   if (typeof code === "string") {
     const value = code.toLowerCase();
 
@@ -59,6 +75,9 @@ export function getIconCondition(code) {
 }
 
 export function getAtmosphereKey(iconCondition) {
+  if (iconCondition === "clear_night" || iconCondition === "partly_cloudy_night") {
+    return "night";
+  }
   if (iconCondition === "partly_cloudy" || iconCondition === "overcast") {
     return "cloudy";
   }
@@ -76,6 +95,8 @@ const CONDITION_LABELS_TR = {
   stormy: "Fırtınalı",
   foggy: "Sisli",
   windy: "Rüzgârlı",
+  clear_night: "Açık (gece)",
+  partly_cloudy_night: "Parçalı bulutlu (gece)",
 };
 
 // --------------------------------------------------
@@ -108,6 +129,7 @@ const SUN_CLOUD_CONDITIONS = ["partly_cloudy", "mostly_clear"];
 const CLOUD_CONDITIONS = [
   "partly_cloudy",
   "mostly_clear",
+  "partly_cloudy_night",
   "overcast",
   "rainy",
   "heavy_rain",
@@ -205,7 +227,9 @@ function WeatherConditionIcon({
 
       if (
         condition === "sunny" ||
-        SUN_CLOUD_CONDITIONS.includes(condition)
+        SUN_CLOUD_CONDITIONS.includes(condition) ||
+        condition === "clear_night" ||
+        condition === "partly_cloudy_night"
       ) {
         loop(sunPulse, 1800);
       }
@@ -334,6 +358,9 @@ function WeatherConditionIcon({
   });
 
   const isSunny = condition === "sunny";
+  const isClearNight = condition === "clear_night";
+  const isPartlyCloudyNight = condition === "partly_cloudy_night";
+  const hasMoon = isClearNight || isPartlyCloudyNight;
   const hasSunBehindCloud = SUN_CLOUD_CONDITIONS.includes(condition);
   const hasCloud = CLOUD_CONDITIONS.includes(condition);
   const isRain = condition === "rainy" || condition === "heavy_rain";
@@ -346,9 +373,10 @@ function WeatherConditionIcon({
       : PALETTE.cloud;
 
   // Güneşli bulutlu hava için bulutu sağ alta kaydır
-  const cloudTransform = hasSunBehindCloud
-    ? "translate(5 9) scale(0.85)"
-    : undefined;
+  const cloudTransform =
+    hasSunBehindCloud || isPartlyCloudyNight
+      ? "translate(5 9) scale(0.85)"
+      : undefined;
 
   return (
     <View
@@ -417,6 +445,32 @@ function WeatherConditionIcon({
           <Circle cx="17" cy="17" r="13" fill={PALETTE.sun} opacity="0.14" />
           <Circle cx="17" cy="17" r="10" fill={PALETTE.sun} opacity="0.26" />
           <Circle cx="17" cy="17" r="7" fill={PALETTE.sun} />
+        </Layer>
+      )}
+
+      {/* AY: açık gece */}
+      {hasMoon && (
+        <Layer
+          size={size}
+          style={animated ? { opacity: sunOpacity } : undefined}
+        >
+          <Circle cx="24" cy="24" r="16" fill="#B8C7E6" opacity="0.10" />
+          <Circle cx="24" cy="24" r="11" fill="#DCE4F5" opacity="0.18" />
+
+          {/* Hilal (maske ile gerçek kesim) */}
+          <Defs>
+            <Mask id="moonCut">
+              <Circle cx="24" cy="24" r="8.5" fill="#FFFFFF" />
+              <Circle cx="28" cy="21" r="7.5" fill="#000000" />
+            </Mask>
+          </Defs>
+          <Circle cx="24" cy="24" r="8.5" fill="#E9EEF9" mask="url(#moonCut)" />
+
+          {/* Yıldızlar */}
+          <Circle cx="12" cy="12" r="1.1" fill="#FFFFFF" opacity="0.9" />
+          <Circle cx="37" cy="13" r="0.9" fill="#FFFFFF" opacity="0.7" />
+          <Circle cx="14" cy="34" r="0.8" fill="#FFFFFF" opacity="0.6" />
+          <Circle cx="36" cy="33" r="1" fill="#FFFFFF" opacity="0.75" />
         </Layer>
       )}
 

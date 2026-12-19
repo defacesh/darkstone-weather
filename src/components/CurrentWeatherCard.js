@@ -115,7 +115,7 @@ function CurrentWeatherCard({
     Number.isFinite(current.tempMax) && Number.isFinite(current.tempMin);
 
   const condition = getWeatherLabel(current.weatherCode);
-  const iconCondition = getIconCondition(current.weatherCode);
+  const iconCondition = getIconCondition(current.weatherCode, isNight);
   const palette = getCardAtmosphere(current.weatherCode, isDark, isNight);
   const cityName = current.cityName || "Mevcut konum";
 
