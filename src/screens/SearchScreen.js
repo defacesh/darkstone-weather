@@ -39,6 +39,7 @@ function isValidCoord(lat, lon) {
 const SearchScreen = ({
   onSelectCity,
   onBack,
+  onHome,
   onOpenSettings,
   selectedCity,
   theme,
@@ -190,13 +191,16 @@ const SearchScreen = ({
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
-      {/* ATMOSFERİK ARKA PLAN */}
       <View pointerEvents="none" style={styles.ambientLayer}>
         <LinearGradient
           colors={
             isDark
               ? ['#163A3D', '#122628', colors.background || '#0A0F18']
-              : [colors.gradientStart || '#E6E2FF', colors.gradientEnd || '#F6F5FC', colors.background]
+              : [
+                  colors.gradientStart || '#E6E2FF',
+                  colors.gradientEnd || '#F6F5FC',
+                  colors.background,
+                ]
           }
           locations={[0, 0.45, 1]}
           style={StyleSheet.absoluteFill}
@@ -213,7 +217,6 @@ const SearchScreen = ({
         />
       </View>
 
-      {/* ÜST BAR */}
       <View style={styles.header}>
         <Pressable
           onPress={onBack}
@@ -251,7 +254,6 @@ const SearchScreen = ({
         </View>
       </View>
 
-      {/* ARAMA KUTUSU */}
       <View style={styles.searchSection}>
         <View
           style={[
@@ -542,7 +544,7 @@ const SearchScreen = ({
 
       <BottomNavBar
         active="search"
-        onHome={onBack}
+        onHome={onHome || onBack}
         onSearch={() => {}}
         onSettings={onOpenSettings || (() => {})}
         theme={safeTheme}
