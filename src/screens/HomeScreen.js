@@ -418,6 +418,13 @@ export default function HomeScreen({
       >
         <View style={styles.header}>
           <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            style={[styles.brandTitle, { color: c.textPrimary }]}
+          >
+            Darkstone Weather
+          </Text>
+          <Text
             numberOfLines={1}
             accessibilityLabel={`Bugün ${todayLabel}`}
             style={[TYPOGRAPHY.bodyLarge, styles.dateLabel, { color: c.textSecondary }]}
@@ -604,10 +611,15 @@ const styles = StyleSheet.create({
   },
 
   header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    alignItems: "flex-start",
     paddingTop: SPACING.xs,
+  },
+
+  brandTitle: {
+    fontSize: 26,
+    fontWeight: "700",
+    letterSpacing: -0.6,
+    marginBottom: 2,
   },
 
   dateLabel: {
