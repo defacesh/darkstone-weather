@@ -551,16 +551,8 @@ export default function App() {
                 theme={activeTheme}
                 selectedCity={settings.selectedCity}
                 onBack={handleBackFromSearch}
-                onHome={() => {
-                  setReturnToSettings(false);
-                  setSettingsOriginScreen("home");
-                  navigate("home");
-                }}
-                onOpenSettings={() => {
-                  setReturnToSettings(false);
-                  setSettingsOriginScreen("search");
-                  navigate("settings");
-                }}
+                onHome={handleBackHome}
+                onOpenSettings={handleOpenSettings}
                 onSelectCity={handleSelectCity}
                 onUseCurrentLocation={() => handleUseCurrentLocation()}
                 locationLoading={locationLoading}
