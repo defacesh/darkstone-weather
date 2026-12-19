@@ -461,11 +461,11 @@ function WeatherConditionIcon({
           {/* Hilal (maske ile gerçek kesim) */}
           <Defs>
             <Mask id="moonCut">
-              <Circle cx="24" cy="24" r="8.5" fill="#FFFFFF" />
-              <Circle cx="28" cy="21" r="7.5" fill="#000000" />
+              <Circle cx="23.5" cy="24" r="11" fill="#FFFFFF" />
+              <Circle cx="28.5" cy="20.5" r="9.5" fill="#000000" />
             </Mask>
           </Defs>
-          <Circle cx="24" cy="24" r="8.5" fill="#E9EEF9" mask="url(#moonCut)" />
+          <Circle cx="23.5" cy="24" r="11" fill="#E9EEF9" mask="url(#moonCut)" />
         </Layer>
       )}
 
