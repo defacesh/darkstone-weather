@@ -7,11 +7,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0C0C14",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0C0C14"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.darkstone.weather"
@@ -49,7 +44,16 @@
           "locationWhenInUsePermission": "Darkstone Weather, bulunduğun konuma ait hava durumunu göstermek için konumunu kullanır."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#0C0C14"
+        }
+      ]
     ]
   }
 }
