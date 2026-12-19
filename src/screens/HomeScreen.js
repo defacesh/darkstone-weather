@@ -552,6 +552,8 @@ export default function HomeScreen({
                 items={forecast.hourly || []}
                 unit={unit}
                 theme={theme}
+                sunrise={weatherDetails.sunrise}
+                sunset={weatherDetails.sunset}
               />
             )}
 
@@ -560,6 +562,7 @@ export default function HomeScreen({
                 items={forecast.daily || []}
                 unit={unit}
                 theme={theme}
+                isNight={isNight}
               />
             )}
 

@@ -39,6 +39,26 @@ function getHourLabel(time, isActive) {
   return isActive ? "Şimdi" : formatHour(time);
 }
 
+function parseHHMM(value) {
+  if (typeof value !== "string") return null;
+  const m = value.match(/(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function isNightTime(time, sunrise, sunset) {
+  if (typeof time !== "string") return false;
+  const hm = time.match(/T(\d{2}):(\d{2})/);
+  if (!hm) return false;
+  const minutes = Number(hm[1]) * 60 + Number(hm[2]);
+  const sunriseMin = parseHHMM(sunrise);
+  const sunsetMin = parseHHMM(sunset);
+  if (sunriseMin !== null && sunsetMin !== null) {
+    return minutes < sunriseMin || minutes >= sunsetMin;
+  }
+  return minutes < 360 || minutes >= 1080;
+}
+
 const HourlyItem = memo(function HourlyItem({
   item,
   index,
@@ -47,6 +67,7 @@ const HourlyItem = memo(function HourlyItem({
   colors,
   isDark,
   isLast,
+  night = false,
 }) {
   const [opacity] = useState(() => new Animated.Value(0));
 
@@ -110,7 +131,7 @@ const HourlyItem = memo(function HourlyItem({
 
         <View style={styles.iconContainer}>
           <WeatherConditionIcon
-            condition={getIconCondition(item.weatherCode)}
+            condition={getIconCondition(item.weatherCode, night)}
             size={34}
             animated={false}
           />
@@ -140,7 +161,13 @@ const HourlyItem = memo(function HourlyItem({
   );
 });
 
-function HourlyForecastList({ items = [], unit = "metric", theme }) {
+function HourlyForecastList({
+  items = [],
+  unit = "metric",
+  theme,
+  sunrise,
+  sunset,
+}) {
   const activeTheme = theme?.colors ? theme : THEME;
   const colors = activeTheme.colors;
   const isDark = activeTheme.mode !== "light";
@@ -247,9 +274,10 @@ function HourlyForecastList({ items = [], unit = "metric", theme }) {
         colors={colors}
         isDark={isDark}
         isLast={index === validItems.length - 1}
+        night={isNightTime(item.time, sunrise, sunset)}
       />
     ),
-    [unit, activeIndex, colors, isDark, validItems.length]
+    [unit, activeIndex, colors, isDark, validItems.length, sunrise, sunset]
   );
 
   if (!validItems.length) return null;

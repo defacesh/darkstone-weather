@@ -125,7 +125,16 @@ function TemperatureRange({ minTemp, maxTemp, globalMin, globalMax }) {
 // GÜNLÜK TAHMİN SATIRI
 // --------------------------------------------------
 
-function DailyRow({ item, index, unit, globalMin, globalMax, colors, isDark }) {
+function DailyRow({
+  item,
+  index,
+  unit,
+  globalMin,
+  globalMax,
+  colors,
+  isDark,
+  isNight = false,
+}) {
   const [opacity] = useState(() => new Animated.Value(0));
   const [expanded, setExpanded] = useState(false);
 
@@ -201,7 +210,10 @@ function DailyRow({ item, index, unit, globalMin, globalMax, colors, isDark }) {
 
         <View style={styles.weatherColumn}>
           <WeatherConditionIcon
-            condition={getIconCondition(item.weatherCode)}
+            condition={getIconCondition(
+              item.weatherCode,
+              isNight && isToday(item.date)
+            )}
             size={34}
             animated={false}
           />
@@ -287,7 +299,7 @@ function DetailChip({ icon, label, value, colors }) {
 // ANA BİLEŞEN
 // --------------------------------------------------
 
-function DailyForecastList({ items = [], unit = "metric", theme }) {
+function DailyForecastList({ items = [], unit = "metric", theme, isNight = false }) {
   const activeTheme = theme?.colors ? theme : THEME;
   const colors = activeTheme.colors;
   const isDark = activeTheme.mode !== "light";
@@ -337,6 +349,7 @@ function DailyForecastList({ items = [], unit = "metric", theme }) {
               globalMax={globalMax}
               colors={colors}
               isDark={isDark}
+              isNight={isNight}
             />
           )}
           ItemSeparatorComponent={() => <Separator color={divider} />}

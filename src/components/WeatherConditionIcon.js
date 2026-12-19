@@ -454,10 +454,6 @@ function WeatherConditionIcon({
           size={size}
           style={animated ? { opacity: sunOpacity } : undefined}
         >
-          {/* Hilal parıltısı */}
-          <Circle cx="24" cy="24" r="16" fill="#B8C7E6" opacity="0.10" />
-          <Circle cx="24" cy="24" r="11" fill="#DCE4F5" opacity="0.18" />
-
           {/* Hilal (maske ile gerçek kesim) */}
           <Defs>
             <Mask id="moonCut">
